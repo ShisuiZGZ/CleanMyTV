@@ -279,6 +279,73 @@ class ExtraTabsMixin:
             justify="left",
         ).grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
 
+        tvweb = ttk.LabelFrame(tab, text="Página de mensajes dentro de la tele (funciona sin el programa abierto)", padding=10)
+        tvweb.pack(fill="x")
+        self.v_tvweb_status = tk.StringVar(value="")
+        self.btn_tvweb = ttk.Button(tvweb, text="Activar en la tele", command=self.on_toggle_tvweb)
+        self.btn_tvweb.grid(row=0, column=0, sticky="w")
+        ttk.Entry(tvweb, textvariable=self.v_tvweb_status, width=44, state="readonly").grid(row=0, column=1, padx=8, sticky="w")
+        ttk.Label(
+            tvweb,
+            text="Usa el puerto y el PIN de arriba. La tele guarda la página y responde sola: puedes cerrar este programa y apagar el PC.\n"
+            "Necesita que el launcher esté instalado y con internet permitido (Inicio → «Reparar internet del launcher»).",
+            foreground=theme.MUTED,
+            justify="left",
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self._refresh_tvweb()
+
+    def _refresh_tvweb(self):
+        ms = self.lc["messages"]
+        if ms["enabled"]:
+            self.btn_tvweb.configure(text="Desactivar en la tele")
+            self.v_tvweb_status.set(f"Activa en la tele, puerto {ms['port']} (PIN {ms['pin']})")
+        else:
+            self.btn_tvweb.configure(text="Activar en la tele")
+            self.v_tvweb_status.set("Desactivada")
+
+    def on_toggle_tvweb(self):
+        if not self._need_device():
+            return
+        ms = self.lc["messages"]
+        if ms["enabled"]:
+            ms["enabled"] = False
+        else:
+            try:
+                port = int(self.v_web_port.get())
+                if not 1024 <= port <= 65535:
+                    raise ValueError
+            except ValueError:
+                return messagebox.showerror("Puerto", "Usa un puerto entre 1024 y 65535.")
+            pin = self.v_web_pin.get().strip()
+            if not re.fullmatch(r"\d{4,8}", pin):
+                pin = f"{random.randint(0, 9999):04d}"
+                self.v_web_pin.set(pin)
+            ms.update({"enabled": True, "pin": pin, "port": port})
+        self.cfg.data["messages"] = {"port": ms["port"], "pin": ms["pin"] or self.v_web_pin.get()}
+        config = launcher_config.validate_config(self.lc)
+        self.cfg.data["launcher"] = config
+        self.cfg.save()
+        enabled = ms["enabled"]
+
+        def work():
+            launcher.prepare_permissions(self.device)
+            launcher.push_config(self.device, config)
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self._refresh_tvweb()
+            if enabled:
+                host = str(self.device.serial).split(":")[0]
+                url = f"http://{host}:{ms['port']}"
+                self.v_web_url.set(url)
+                self.log(f"Página de mensajes en la tele: {url}")
+                messagebox.showinfo("Activada", f"Abre en el móvil:\n{url}\n\nPIN: {ms['pin']}\n\nProbaré que responde en unos segundos; si no, mira «Reparar internet del launcher».")
+            else:
+                self.log("Página de mensajes de la tele desactivada")
+
+        self.run_bg(work, done, "Configurando la tele…")
+
     def on_send_message(self):
         if not self._need_device():
             return

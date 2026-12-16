@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mensaje a la tele</title>
+<style>
+ body{margin:0;font-family:system-ui,sans-serif;background:#0f1424;color:#eef;display:flex;justify-content:center}
+ main{width:100%;max-width:480px;padding:20px;box-sizing:border-box}
+ h1{font-size:1.4rem;margin:.2em 0 1em}
+ label{display:block;margin:14px 0 4px;color:#9aa4d6;font-size:.9rem}
+ input,textarea,select{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #2a3560;background:#171e38;color:#fff;font-size:1rem}
+ textarea{min-height:110px;resize:vertical}
+ button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:12px;background:#4fc3f7;color:#04202b;font-weight:700;font-size:1.05rem}
+ button:disabled{opacity:.5}
+ #msg{margin-top:14px;min-height:1.4em}
+ .ok{color:#6ee7b7}.err{color:#ff8a80}
+ small{color:#7d88bd}
+</style></head><body><main>
+<h1>📺 Mensaje a la tele</h1>
+<label for="from">Tu nombre (opcional)</label>
+<input id="from" maxlength="24" placeholder="Quién escribe">
+<label for="title">Título (opcional)</label>
+<input id="title" maxlength="60" placeholder="Mensaje">
+<label for="text">Mensaje</label>
+<textarea id="text" maxlength="300" placeholder="Escribe lo que quieras que salga en la tele…"></textarea>
+<small id="count">0 / 300</small>
+<label for="seconds">Duración</label>
+<select id="seconds"><option value="5">5 segundos</option><option value="8" selected>8 segundos</option><option value="15">15 segundos</option><option value="30">30 segundos</option></select>
+__PIN_FIELD__
+<button id="go">Enviar</button>
+<div id="msg"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+try{$("from").value=localStorage.getItem("tv_from")||""}catch(e){}
+$("text").addEventListener("input",()=>{$("count").textContent=$("text").value.length+" / 300"});
+$("go").addEventListener("click",async()=>{
+  try{localStorage.setItem("tv_from",$("from").value)}catch(e){}
+  const b=$("go"),m=$("msg");b.disabled=true;m.className="";m.textContent="Enviando…";
+  try{
+    const r=await fetch("/send",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({from:$("from").value,title:$("title").value,text:$("text").value,seconds:parseInt($("seconds").value),pin:$("pin")?$("pin").value:""})});
+    const j=await r.json();m.className=j.ok?"ok":"err";m.textContent=j.message;
+    if(j.ok)$("text").value="",$("count").textContent="0 / 300";
+  }catch(e){m.className="err";m.textContent="No se pudo contactar con el programa."}
+  b.disabled=false;
+});
+</script></body></html>

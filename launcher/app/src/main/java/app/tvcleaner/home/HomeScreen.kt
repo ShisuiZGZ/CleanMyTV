@@ -213,6 +213,15 @@ private fun HomeContent(
             )
         }
 
+        // Arriba a la izquierda (debajo del saludo): lo que suena ahora, con controles
+        val playing = NowPlaying.track
+        if (playing != null && config.music.mode != "off") {
+            MusicCard(
+                playing,
+                Modifier.align(Alignment.TopStart).padding(start = 30.dp, top = if (config.greeting.isNotBlank()) 62.dp else 28.dp),
+            )
+        }
+
         // Arriba a la derecha: widget de cristal con el último mensaje
         MessageCard(MessageStore.last, now, accent, Modifier.align(Alignment.TopEnd).padding(end = 30.dp, top = 28.dp))
 
@@ -346,5 +355,67 @@ private fun MessageCard(msg: StoredMessage?, now: Long, accent: Color, modifier:
                 style = TextStyle(color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp),
             )
         }
+    }
+}
+
+/** Tarjeta "Ahora suena": carátula, título, artista y controles (anterior / play-pausa / siguiente). */
+@Composable
+private fun MusicCard(track: Track, modifier: Modifier) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x1FFFFFFF))), shape)
+            .border(1.dp, Color(0x40FFFFFF), shape)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val art = remember(track.art) { track.art?.asImageBitmap() }
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
+            if (art != null) {
+                Image(bitmap = art, contentDescription = null, modifier = Modifier.size(56.dp))
+            } else {
+                BasicText("♫", style = TextStyle(color = Color.White, fontSize = 26.sp))
+            }
+        }
+        Column(Modifier.padding(start = 12.dp).width(170.dp)) {
+            BasicText(
+                track.title,
+                style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (track.artist.isNotEmpty()) {
+                BasicText(
+                    track.artist,
+                    style = TextStyle(color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MusicButton("⏮") { NowPlaying.previous() }
+                MusicButton(if (track.playing) "⏸" else "▶") { NowPlaying.playPause() }
+                MusicButton("⏭") { NowPlaying.next() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicButton(glyph: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier
+            .size(width = 38.dp, height = 28.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (focused) 0.32f else 0.10f), shape)
+            .border(1.dp, Color.White.copy(alpha = if (focused) 0.60f else 0.15f), shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(glyph, style = TextStyle(color = Color.White, fontSize = 13.sp))
     }
 }

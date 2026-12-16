@@ -58,6 +58,29 @@ class WeatherNowTests(unittest.TestCase):
         self.assertEqual(c["weather"]["now_temp"], 9)
 
 
+class MusicConfigTests(unittest.TestCase):
+    def test_music_validation(self):
+        c = launcher_config.validate_config({"music": {"mode": "always", "seconds": 99}})
+        self.assertEqual((c["music"]["mode"], c["music"]["seconds"]), ("always", 6))
+        c = launcher_config.validate_config({"music": {"mode": "x; rm"}})
+        self.assertEqual(c["music"]["mode"], "auto")
+
+    def test_allow_listener_command(self):
+        from tvcleaner import launcher
+        dev = FakeDevice()
+        launcher.allow_music(dev)
+        self.assertTrue(any("allow_listener app.tvcleaner.home/app.tvcleaner.home.MediaListener" in c for c in map(str, dev.calls)))
+
+
+class TvMessagesConfigTests(unittest.TestCase):
+    def test_requires_valid_pin(self):
+        c = launcher_config.validate_config({"messages": {"enabled": True, "pin": "ab", "port": 80}})
+        self.assertFalse(c["messages"]["enabled"])
+        self.assertEqual(c["messages"]["port"], 8765)
+        c = launcher_config.validate_config({"messages": {"enabled": True, "pin": "4821", "port": 9000}})
+        self.assertEqual((c["messages"]["enabled"], c["messages"]["pin"], c["messages"]["port"]), (True, "4821", 9000))
+
+
 class NetCheckTests(unittest.TestCase):
     def test_reports_dns_problem(self):
         class Dev:

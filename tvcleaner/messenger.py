@@ -72,7 +72,7 @@ class MessageServer:
         self._httpd = None
         self._thread = None
         self._lock = threading.Lock()
-        self._last_send = 0.0
+        self._last_send = float("-inf")
         self._bad_pins = 0
         self._locked_until = 0.0
 

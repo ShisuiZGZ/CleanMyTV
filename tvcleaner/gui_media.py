@@ -77,6 +77,7 @@ class MediaTabsMixin:
         ttk.Radiobutton(wf, text="°C", value="c", variable=self.v_we_unit).grid(row=3, column=0, sticky="w")
         ttk.Radiobutton(wf, text="°F", value="f", variable=self.v_we_unit).grid(row=3, column=1, sticky="w")
         ttk.Button(wf, text="Probar internet de la tele", command=self.on_check_net).grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Button(wf, text="Reparar internet del launcher", command=self.on_repair_net).grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self._refresh_weather_label()
 
         # --- otros
@@ -99,6 +100,23 @@ class MediaTabsMixin:
             justify="left", wraplength=520,
         ).pack(anchor="w")
         ttk.Button(df, text="Ir a Launcher", command=lambda: self.nb.select(self.tab_launcher)).pack(anchor="w", pady=(10, 0))
+
+        # --- música
+        mf = ttk.LabelFrame(right, text="Música (Spotify y otros)", padding=10)
+        mf.pack(fill="x", pady=(10, 0))
+        mu = lc["music"]
+        self._music_labels = {"off": "No mostrar nada", "home": "Solo en el inicio", "auto": "Aviso al cambiar de canción (sobre cualquier app)", "always": "Barra fija mientras suena (sobre cualquier app)"}
+        self.v_mu_mode = tk.StringVar(value=self._music_labels[mu["mode"]])
+        ttk.Combobox(mf, textvariable=self.v_mu_mode, values=list(self._music_labels.values()), state="readonly", width=48).pack(anchor="w")
+        row = ttk.Frame(mf)
+        row.pack(anchor="w", pady=(6, 0))
+        ttk.Label(row, text="Segundos del aviso:").pack(side="left")
+        self.v_mu_secs = tk.StringVar(value=str(mu["seconds"]))
+        ttk.Entry(row, textvariable=self.v_mu_secs, width=5).pack(side="left", padx=6)
+        ttk.Button(mf, text="Dar permiso para leer la música", command=self.on_music_perm).pack(anchor="w", pady=(8, 0))
+        ttk.Label(mf, text="Hace falta una vez. Después, al sonar algo en Spotify aparece la tarjeta.", style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
+        for var in (self.v_mu_mode, self.v_mu_secs):
+            var.trace_add("write", self._home_changed)
 
         act = ttk.Frame(right)
         act.pack(fill="x", pady=(10, 0))
@@ -123,6 +141,13 @@ class MediaTabsMixin:
             lc["weather"]["lat"] = lc["weather"]["lon"] = 0.0  # hay que volver a buscar la ciudad
             self._refresh_weather_label()
         lc["recents"] = self.v_recents.get()
+        for key, label in self._music_labels.items():
+            if label == self.v_mu_mode.get():
+                lc["music"]["mode"] = key
+        try:
+            lc["music"]["seconds"] = max(3, min(30, int(self.v_mu_secs.get())))
+        except ValueError:
+            pass
         self.cfg.save()
 
     def _refresh_weather_label(self):
@@ -161,6 +186,43 @@ class MediaTabsMixin:
 
         self.run_bg(lambda: weather.check_tv_network(self.device), done, "Probando la red de la tele…")
 
+    def on_music_perm(self):
+        if not self._need_device():
+            return
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self.log("Permiso de música: " + (res.out.strip() or "ok"))
+            messagebox.showinfo("Música", "Permiso enviado. Pon algo en Spotify y mira si aparece la tarjeta en el inicio.\n\n"
+                                "Si no aparece, reinicia la tele una vez.")
+
+        self.run_bg(lambda: launcher.allow_music(self.device), done, "Dando permiso…")
+
+    def on_repair_net(self):
+        if not self._need_device():
+            return
+        reboot = messagebox.askyesno(
+            "Reparar internet",
+            "Si el launcher se actualizó encima de una versión antigua, Android a veces no le da internet hasta reiniciar la tele.\n\n"
+            "¿Reinicio la tele ahora? (tarda un minuto; luego se reconecta sola)",
+        )
+
+        def work():
+            msg = weather.repair_internet(self.device)
+            if reboot:
+                self.device.shell("reboot")
+                msg += "\nTele reiniciándose…"
+            return msg
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self.log(res)
+            messagebox.showinfo("Reparar internet", res)
+
+        self.run_bg(work, done, "Reparando…")
+
     def on_find_city(self):
         city = self.v_we_city.get().strip()
 
@@ -188,6 +250,8 @@ class MediaTabsMixin:
         self.v_we_city.set(lc["weather"]["city"])
         self.v_we_unit.set(lc["weather"]["unit"])
         self.v_recents.set(lc["recents"])
+        self.v_mu_mode.set(self._music_labels[lc["music"]["mode"]])
+        self.v_mu_secs.set(str(lc["music"]["seconds"]))
         self._home_loading = False
         self._refresh_weather_label()
         self._reload_media_ui()

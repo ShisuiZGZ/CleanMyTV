@@ -28,6 +28,7 @@ MAX_APPS_PER_ROW = 40
 MAX_DOCK = 8
 WALLPAPER_MODES = ["photos", "theme"]
 WEATHER_UNITS = ["c", "f"]
+MUSIC_MODES = ["off", "home", "auto", "always"]
 # Plataformas de streaming entre las que elegir (nombres como los usa TMDB en España)
 PLATFORM_CHOICES = [
     "Netflix",
@@ -64,6 +65,8 @@ DEFAULT_CONFIG = {
     "wallpaper": {"mode": "photos", "interval": 90, "dim": 30},  # dim = % de oscurecido
     "art": {"interval": 45, "show_caption": True},  # presentación en reposo / salvapantallas
     "weather": {"enabled": False, "city": "", "lat": 0.0, "lon": 0.0, "unit": "c", "now_temp": 0, "now_code": -1, "now_ts": 0},
+    "music": {"mode": "auto", "seconds": 6},  # tarjeta "ahora suena" (Spotify y otros reproductores)
+    "messages": {"enabled": False, "pin": "", "port": 8765},  # página de mensajes que corre en la propia tele
     "recents": True,
     "players": ["Yo", "Pareja"],
     "movies": {"platforms": [], "region": "ES"},
@@ -160,6 +163,15 @@ def validate_config(data):
         base["weather"]["city"] = we["city"].strip()[:60]
     base["weather"]["lat"] = _float_range(we.get("lat"), -90.0, 90.0, 0.0)
     base["weather"]["lon"] = _float_range(we.get("lon"), -180.0, 180.0, 0.0)
+    mu = data.get("music") if isinstance(data.get("music"), dict) else {}
+    if mu.get("mode") in MUSIC_MODES:
+        base["music"]["mode"] = mu["mode"]
+    base["music"]["seconds"] = _int_range(mu.get("seconds"), 3, 30, base["music"]["seconds"])
+    ms = data.get("messages") if isinstance(data.get("messages"), dict) else {}
+    pin = ms.get("pin") if isinstance(ms.get("pin"), str) else ""
+    base["messages"]["pin"] = pin if re.fullmatch(r"\d{4,8}", pin) else ""
+    base["messages"]["port"] = _int_range(ms.get("port"), 1024, 65535, 8765)
+    base["messages"]["enabled"] = _bool(ms.get("enabled"), False) and bool(base["messages"]["pin"])
     base["weather"]["now_temp"] = _int_range(we.get("now_temp"), -90, 150, 0)
     base["weather"]["now_code"] = _int_range(we.get("now_code"), -1, 999, -1)
     base["weather"]["now_ts"] = _int_range(we.get("now_ts"), 0, 4102444800, 0)

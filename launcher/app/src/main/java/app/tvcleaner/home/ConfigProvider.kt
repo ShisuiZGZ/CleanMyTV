@@ -24,7 +24,10 @@ import org.json.JSONObject
 class ConfigProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
-        context?.let { ConfigStore.init(it.applicationContext) }
+        context?.let {
+            ConfigStore.init(it.applicationContext)
+            TvMessageServer.sync(it.applicationContext)
+        }
         return true
     }
 
@@ -52,6 +55,7 @@ class ConfigProvider : ContentProvider() {
                 "ping" -> result(true)
                 "set_config" -> {
                     ConfigStore.update(ctx, HomeConfig.fromJson(decode(arg)))
+                    TvMessageServer.sync(ctx)
                     result(true)
                 }
                 "get_config" -> result(true).apply { putString("json", ConfigStore.config.toJson().toString()) }

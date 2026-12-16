@@ -30,6 +30,10 @@ data class WeatherConfig(
     val nowTs: Long = 0L,
 )
 
+data class MusicConfig(val mode: String = "auto", val seconds: Int = 6)
+
+data class MessagesConfig(val enabled: Boolean = false, val pin: String = "", val port: Int = 8765)
+
 data class MoviesConfig(val platforms: List<String> = emptyList(), val region: String = "ES")
 
 data class HomeConfig(
@@ -51,6 +55,8 @@ data class HomeConfig(
     val wallpaper: WallpaperConfig = WallpaperConfig(),
     val art: ArtConfig = ArtConfig(),
     val weather: WeatherConfig = WeatherConfig(),
+    val music: MusicConfig = MusicConfig(),
+    val messages: MessagesConfig = MessagesConfig(),
     val recents: Boolean = true,
     val players: List<String> = listOf("Yo", "Pareja"),
     val movies: MoviesConfig = MoviesConfig(),
@@ -111,6 +117,21 @@ data class HomeConfig(
                 put("now_ts", weather.nowTs)
             },
         )
+        put(
+            "music",
+            JSONObject().apply {
+                put("mode", music.mode)
+                put("seconds", music.seconds)
+            },
+        )
+        put(
+            "messages",
+            JSONObject().apply {
+                put("enabled", messages.enabled)
+                put("pin", messages.pin)
+                put("port", messages.port)
+            },
+        )
         put("recents", recents)
         put("players", JSONArray(players))
         put(
@@ -128,9 +149,11 @@ data class HomeConfig(
         const val MAX_DOCK = 8
         val WALLPAPER_MODES = setOf("photos", "theme")
         val WEATHER_UNITS = setOf("c", "f")
+        val MUSIC_MODES = setOf("off", "home", "auto", "always")
         val SHAPES = setOf("rounded", "square", "pill")
         val QUICK_ITEMS = listOf("settings", "wifi", "bluetooth", "display", "sound")
 
+        private val PIN = Regex("^[0-9]{4,8}$")
         private val HEX = Regex("^#[0-9A-Fa-f]{6}$")
         private val PKG = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
         private val ID = Regex("^[a-z0-9_]{1,24}$")
@@ -198,6 +221,18 @@ data class HomeConfig(
                 nowCode = (we?.optInt("now_code", -1) ?: -1).coerceIn(-1, 999),
                 nowTs = (we?.optLong("now_ts", 0L) ?: 0L).coerceIn(0L, 4102444800L),
             )
+            val mu = o.optJSONObject("music")
+            val music = MusicConfig(
+                mode = mu?.optString("mode", "")?.takeIf { it in MUSIC_MODES } ?: "auto",
+                seconds = (mu?.optInt("seconds", 6) ?: 6).coerceIn(3, 30),
+            )
+            val mg = o.optJSONObject("messages")
+            val msgPin = mg?.optString("pin", "")?.takeIf { PIN.matches(it) } ?: ""
+            val messages = MessagesConfig(
+                enabled = (mg?.optBoolean("enabled", false) ?: false) && msgPin.isNotEmpty(),
+                pin = msgPin,
+                port = (mg?.optInt("port", 8765) ?: 8765).let { if (it in 1024..65535) it else 8765 },
+            )
             val defPlayers = d.players
             val players = o.optJSONArray("players")?.let { arr ->
                 defPlayers.mapIndexed { i, def ->
@@ -231,6 +266,8 @@ data class HomeConfig(
                 wallpaper = wallpaper,
                 art = art,
                 weather = weather,
+                music = music,
+                messages = messages,
                 recents = o.optBoolean("recents", true),
                 players = players,
                 movies = movies,

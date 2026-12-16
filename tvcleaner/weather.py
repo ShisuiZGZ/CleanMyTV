@@ -63,3 +63,13 @@ def check_tv_network(dev):
     else:
         lines.append("\nLauncher instalado en la tele: no encontrado")
     return "\n".join(lines)
+
+
+def repair_internet(dev):
+    """Intenta devolverle internet al launcher (permiso concedido + proceso parado). Devuelve texto."""
+    out = []
+    r = dev.shell("pm grant app.tvcleaner.home android.permission.INTERNET")
+    out.append("Permiso INTERNET: " + ("concedido" if r.rc == 0 else "Android lo gestiona solo (normal)"))
+    dev.shell("am force-stop app.tvcleaner.home")
+    out.append("Launcher reiniciado.")
+    return "\n".join(out)

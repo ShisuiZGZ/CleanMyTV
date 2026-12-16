@@ -44,13 +44,23 @@ class ContractTests(unittest.TestCase):
         kt_keys = set(re.findall(r'put\(\s*"(\w+)"', src))
         # claves de las filas y de los sub-objetos (se comprueban aparte)
         sub = {"id", "title", "type", "apps", "mode", "interval", "dim", "show_caption", "enabled",
-               "city", "lat", "lon", "unit", "now_temp", "now_code", "now_ts", "platforms", "region"}
+               "city", "lat", "lon", "unit", "now_temp", "now_code", "now_ts", "platforms", "region", "seconds", "pin", "port"}
         kt_keys -= sub
         self.assertEqual(kt_keys, set(launcher_config.DEFAULT_CONFIG))
         d = launcher_config.DEFAULT_CONFIG
-        sub_expected = set(d["wallpaper"]) | set(d["art"]) | set(d["weather"]) | set(d["movies"])
+        sub_expected = set(d["wallpaper"]) | set(d["art"]) | set(d["weather"]) | set(d["movies"]) | set(d["music"]) | set(d["messages"])
         self.assertTrue(sub_expected <= set(re.findall(r'put\(\s*"(\w+)"', src)))
         self.assertEqual(int(re.search(r'"version", (\d+)', src).group(1)), d["version"])
+
+    def test_message_page_asset_matches_pc_page(self):
+        from tvcleaner.messenger import PAGE
+        asset = (ROOT / "launcher" / "app" / "src" / "main" / "assets" / "message_page.html").read_text(encoding="utf-8")
+        self.assertEqual(asset, PAGE)
+
+    def test_music_modes_match(self):
+        src = kt("HomeConfig.kt")
+        modes = set(re.search(r'val MUSIC_MODES = setOf\(([^)]*)\)', src).group(1).replace('"', "").replace(" ", "").split(","))
+        self.assertEqual(modes, set(launcher_config.MUSIC_MODES))
 
     def test_v2_enums_match(self):
         src = kt("HomeConfig.kt")

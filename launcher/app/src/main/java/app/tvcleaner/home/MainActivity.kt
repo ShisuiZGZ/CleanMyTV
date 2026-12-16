@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ConfigStore.init(applicationContext)
+        TvMessageServer.sync(applicationContext)
         Media.artDir(this).mkdirs() // crea la carpeta donde el PC deja las fotos
         pendingPreview = intent?.getBooleanExtra("preview_idle", false) == true
         reloadApps()
@@ -114,8 +115,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        NowPlayingOverlay.homeVisible = false
+    }
+
     override fun onResume() {
         super.onResume()
+        NowPlayingOverlay.homeVisible = true
         lastInput = System.currentTimeMillis()
         if (pendingPreview) {
             screen = Screen.HOME

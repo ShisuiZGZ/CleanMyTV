@@ -30,6 +30,12 @@ def prepare_permissions(dev):
     dev.shell(f"appops set {LAUNCHER_PACKAGE} SYSTEM_ALERT_WINDOW allow")
     dev.shell(f"pm grant {LAUNCHER_PACKAGE} android.permission.POST_NOTIFICATIONS")  # puede fallar en Android < 13
     dev.shell(f"appops set {LAUNCHER_PACKAGE} GET_USAGE_STATS allow")  # fila de "usadas recientemente"
+    allow_music(dev)
+
+
+def allow_music(dev):
+    """Deja que el launcher lea qué suena (Spotify, etc.) para la tarjeta «Ahora suena»."""
+    return dev.shell(f"cmd notification allow_listener {LAUNCHER_PACKAGE}/{LAUNCHER_PACKAGE}.MediaListener")
 
 
 def open_launcher(dev):
