@@ -153,6 +153,16 @@ class MediaTabsMixin:
         else:
             self.lbl_we.configure(text="Escribe tu ciudad y pulsa «Buscar».")
 
+    def _ensure_weather(self):
+        """Si el tiempo está activado y hay ciudad pero no coordenadas, las busca antes de enviar."""
+        w = self.lc["weather"]
+        if w["enabled"] and w["city"] and not (w["lat"] or w["lon"]):
+            try:
+                w.update(weather.geocode(w["city"]))
+                self._refresh_weather_label()
+            except Exception as exc:  # noqa: BLE001
+                self.log(f"No pude localizar la ciudad del tiempo: {exc}")
+
     def on_find_city(self):
         city = self.v_we_city.get().strip()
 
@@ -373,6 +383,7 @@ class MediaTabsMixin:
     def on_art_send(self):
         if not self._need_device():
             return
+        self._ensure_weather()
         config = launcher_config.validate_config(self.lc)
         self.cfg.data["launcher"] = config
         installed_msg = []
@@ -550,6 +561,7 @@ class MediaTabsMixin:
     def on_movies_send(self):
         if not self._need_device():
             return
+        self._ensure_weather()
         config = launcher_config.validate_config(self.lc)
         self.cfg.data["launcher"] = config
 

@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                         onLaunch = { launchApp(it) },
                         onQuick = { openQuick(it) },
                     )
-                    Screen.MOVIES -> MovieNightScreen(config, accent) { screen = Screen.HOME }
+                    Screen.MOVIES -> ScaledToTv { MovieNightScreen(config, accent) { screen = Screen.HOME } }
                     Screen.HOME -> {}
                 }
             }

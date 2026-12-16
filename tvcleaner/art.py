@@ -12,7 +12,9 @@ EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_FILE = 12 * 1024 * 1024
 MAX_SIDE = 2560  # lado máximo al reducir (la tele es 4K, pero así carga rápido)
 AIC_SEARCH = "https://api.artic.edu/api/v1/artworks/search"
-AIC_IMAGE = "https://www.artic.edu/iiif/2/{image_id}/full/1686,/0/default.jpg"
+AIC_IMAGE = "https://www.artic.edu/iiif/2/{image_id}/full/{width},/0/default.jpg"
+# 843 es el tamaño que el museo recomienda (el más fiable); 1686 se prueba antes por calidad
+AIC_WIDTHS = (1686, 843)
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -159,20 +161,29 @@ def download_public_art(base, query="landscape", limit=12, search=search_public_
     works = search(query, limit)
     if not works:
         raise NetError("No encontré obras con esa búsqueda.")
-    added = []
+    added, errors = [], []
     for i, w in enumerate(works):
         name = f"aic_{int(w['id']) if str(w['id']).isdigit() else i}.jpg"
         if (d / name).exists():
             continue
-        try:
-            (d / name).write_bytes(fetch(AIC_IMAGE.format(image_id=re.sub(r"[^0-9a-f-]", "", w["image_id"]))))
-        except NetError:
+        image_id = re.sub(r"[^0-9a-f-]", "", w["image_id"])
+        data = None
+        for width in AIC_WIDTHS:
+            try:
+                data = fetch(AIC_IMAGE.format(image_id=image_id, width=width))
+                break
+            except NetError as exc:
+                errors.append(str(exc))
+        if data is None:
             continue
+        (d / name).write_bytes(data)
         _shrink(d / name)
         idx[name] = {"title": w["title"], "artist": w["artist"]}
         added.append(name)
         if progress:
             progress(i + 1, len(works))
+    if not added and errors:
+        raise NetError("Encontré obras pero no pude bajar las imágenes. " + errors[-1])
     save_index(base, idx)
     return added
 

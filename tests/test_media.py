@@ -93,6 +93,30 @@ class ArtTests(unittest.TestCase):
         self.assertTrue(urls[0].startswith("https://www.artic.edu/iiif/2/abc-123/"))
         self.assertEqual(art.list_art(self.base)[0]["artist"], "Monet")
 
+    def test_download_falls_back_to_smaller_size(self):
+        works = [{"id": 8, "image_id": "abc-123", "title": "T", "artist": "A"}]
+        urls = []
+
+        def fetch(url, **kw):
+            urls.append(url)
+            if "/1686," in url:
+                raise NetError("HTTP Error 403")
+            return JPEG
+
+        added = art.download_public_art(self.base, search=lambda q, n: works, fetch=fetch)
+        self.assertEqual(added, ["aic_8.jpg"])
+        self.assertIn("/843,/", urls[-1])
+
+    def test_download_reports_real_error(self):
+        works = [{"id": 9, "image_id": "abc-123", "title": "T", "artist": "A"}]
+
+        def fetch(url, **kw):
+            raise NetError("No se pudo descargar: HTTP Error 403: Forbidden")
+
+        with self.assertRaises(NetError) as cm:
+            art.download_public_art(self.base, search=lambda q, n: works, fetch=fetch)
+        self.assertIn("403", str(cm.exception))
+
     def test_push_art_syncs_remote(self):
         (art.art_dir(self.base) / "a.jpg").write_bytes(JPEG)
         dev = PushDevice()

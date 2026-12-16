@@ -906,6 +906,8 @@ class ExtraTabsMixin:
     def on_lc_push(self):
         if not self._need_device():
             return
+        if hasattr(self, "_ensure_weather"):
+            self._ensure_weather()
         config = launcher_config.validate_config(self.lc)
         self.cfg.data["launcher"] = config
 
