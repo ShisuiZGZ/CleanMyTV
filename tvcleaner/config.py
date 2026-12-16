@@ -6,6 +6,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from .launcher_config import DEFAULT_CONFIG as LAUNCHER_DEFAULTS
+
 
 def app_dir():
     """Carpeta del programa (o del .exe si está empaquetado)."""
@@ -29,6 +31,11 @@ DEFAULTS = {
     "extra_safe": [],
     # Paquetes desactivados por este programa: paquete -> {"when": ..., "device": ...}
     "disabled_by_tool": {},
+    # Configuración del launcher propio (se envía a la tele) y su estado
+    "launcher": copy.deepcopy(LAUNCHER_DEFAULTS),
+    "launcher_state": {"previous_home": ""},
+    # Página web local para mandar mensajes a la tele
+    "messages": {"port": 8765, "pin": ""},
     "history": [],
 }
 

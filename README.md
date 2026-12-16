@@ -1,58 +1,89 @@
 # TV Cleaner
 
-Programa para Windows, con interfaz gráfica, que limpia tu Android TV (Sony Bravia) y gestiona su bloatware enviando comandos **ADB por la red**. No instala nada en la tele.
+Programa para Windows, con interfaz gráfica, para limpiar tu Android TV (Sony Bravia), quitarle el bloatware y darle un aspecto propio. Controla la tele por **ADB a través de la red**; incluye además un **launcher propio** (TV Cleaner Home) que se instala en la tele.
 
-## Qué hace (v0.1)
+## Qué hace
 
-- **Conexión:** conecta por IP, empareja con código (depuración inalámbrica), descarga ADB oficial de Google si no lo tienes y muestra modelo, RAM y almacenamiento.
-- **Limpieza:** borra la caché de todas las apps (`pm trim-caches`), cierra procesos en segundo plano (`am kill-all`) y cierra siempre las apps que marques. Muestra el antes y el después.
-- **Bloatware:** lista las apps, y desactiva/reactiva (`pm disable-user` / `pm enable`). Es **reversible**: el programa recuerda lo que ha desactivado y tiene el botón *Restaurar todo lo que desactivé*.
-- **Registro:** todo queda en la pestaña Registro y en `tvcleaner.log`.
+**Programa de PC**
+- **Conexión:** conecta por IP, busca la tele en la red, empareja con código (depuración inalámbrica) y descarga ADB oficial de Google si no lo tienes.
+- **Limpieza:** borra la caché de todas las apps, cierra procesos en segundo plano y cierra siempre las apps que marques. Muestra antes y después.
+- **Bloatware:** desactiva y reactiva apps (reversible). Apps críticas protegidas; las del sistema sin catalogar solo en modo avanzado.
+- **Extras:** mando en pantalla, DNS privado anti-anuncios, velocidad de animaciones y reinicio.
+- **Mensajes:** envía un mensaje que sale en la pantalla de la tele, y una **página web local** para mandarlos desde el móvil (protegida con PIN).
+- **Herramientas:** instalar APK y copias de seguridad / restauración de tu estado y ajustes.
+- **Launcher:** instala y configura TV Cleaner Home (temas, color, filas, orden de apps, reloj, modo reposo).
+
+**TV Cleaner Home (launcher de la tele)**
+Pantalla de inicio propia, sin anuncios ni recomendaciones: 7 temas, color de acento, forma de las apps, filas que tú organizas, reloj y fecha, saludo, modo reposo con reloj grande y mensajes en pantalla. Se configura desde el PC.
 
 ## Requisitos
 
-1. **Python 3** de [python.org](https://www.python.org/downloads/) (incluye tkinter). Marca *Add python.exe to PATH*.
-2. **ADB:** no hace falta instalarlo; el botón *Descargar ADB* lo baja en la carpeta del programa.
-3. **En la tele:** Opciones de desarrollador activadas y depuración por red (o *Depuración inalámbrica*) activada. Tele y PC en la misma red.
+1. **Python 3** de [python.org](https://www.python.org/downloads/) (marca *Add python.exe to PATH*; incluye tkinter).
+2. **En la tele:** Opciones de desarrollador y depuración por red (o *Depuración inalámbrica*) activadas. Tele y PC en la misma red.
 
 ## Uso
 
 1. Doble clic en `run.bat` (o `python main.py`).
-2. Pestaña **Conexión**: escribe la IP de la tele y pulsa *Conectar*. La primera vez, acepta el aviso en la tele y marca *Permitir siempre*.
-3. Usa las pestañas **Limpieza** y **Bloatware**.
+2. **Conexión:** *Descargar ADB* (solo la primera vez), IP de la tele y *Conectar* (o *Buscar tele en la red*). Acepta el aviso en la tele y marca *Permitir siempre*.
+3. Usa el resto de pestañas.
 
-Para generar un `.exe` portable: `build.bat` (crea `dist\TVCleaner.exe`).
+Para un `.exe` portable: `build.bat` (crea `dist\TVCleaner.exe`).
 
-## Seguridad del gestor de bloatware
+## Compilar el launcher (GitHub Actions)
 
-- Las apps críticas (Android, Google Play Services, el launcher, los componentes de MediaTek, etc.) están **protegidas** y el programa no las desactiva nunca.
-- Las apps del sistema que no están catalogadas solo aparecen en **Modo avanzado** y piden una confirmación extra: desactivar una esencial podría dejar la tele sin imagen o sin arrancar bien.
-- Todo nombre de paquete se valida antes de enviarlo a la tele.
-- Si algo va mal: *Restaurar todo lo que desactivé*, o en la tele *Ajustes → Aplicaciones* para reactivar a mano.
+El launcher está en `launcher/` y lo compila GitHub automáticamente, sin instalar nada:
 
-## Estructura (para seguir mejorándolo)
+1. Sube el proyecto al repositorio (`git push`).
+2. En GitHub: pestaña **Actions** → *Compilar launcher*. Se lanza solo al subir cambios en `launcher/` o a mano con *Run workflow*.
+3. Cuando acabe (unos minutos), entra en la ejecución y descarga el artefacto **tvcleaner-home-apk** (un ZIP con `tvcleaner-home.apk`).
+4. Guarda `tvcleaner-home.apk` junto a `main.py` (o elígelo cuando el programa lo pida).
+5. En el programa: pestaña **Launcher** → *Instalar launcher…* → *Cargar apps de la tele* → diseña → *Enviar a la tele* → *Usar como inicio*.
+
+Si el workflow falla, abre el paso que salió en rojo y copia el error: es lo que hace falta para corregirlo.
+
+## Volver al launcher original
+
+- En el programa: *Launcher → Volver al original*.
+- Si la tele no responde bien: con la tele conectada por ADB, ejecuta `adb shell cmd role add-role-holder --user 0 android.app.role.HOME <paquete original>` (el programa guarda cuál era en `config.json`, clave `launcher_state`).
+- O desde la tele: Ajustes → Aplicaciones → Aplicaciones predeterminadas.
+
+El programa **nunca desactiva** el launcher original, y si la tele no acepta el nuevo como inicio, lo deja todo como estaba.
+
+## Seguridad
+
+- Bloatware: apps críticas (Android, Google Play Services, launcher, MediaTek…) protegidas; todo nombre de paquete se valida antes de enviarlo a la tele.
+- Mensajes web: solo acepta peticiones JSON, exige PIN, limita la velocidad y bloquea tras 5 PIN erróneos. Quien tenga el enlace y el PIN puede mandar mensajes a tu tele; detén la página cuando no la uses.
+- El launcher solo acepta configuración y mensajes de `adb shell`. Los mensajes viajan codificados en base64 (nada se interpreta como comando).
+- La clave de firma del launcher (`launcher/signing/tvhome.jks`) es pública a propósito: sirve para poder instalar versiones nuevas encima de las anteriores y no da acceso a nada.
+- Instala solo APK de fuentes de confianza.
+
+## Estructura
 
 ```
-main.py                 punto de entrada
-tvcleaner/
-  adb.py                ejecuta adb, conecta/empareja, descarga platform-tools
-  parsers.py            interpreta meminfo, df, pm list (funciones puras)
-  cleaner.py            lógica de limpieza y medición antes/después
-  debloat.py            catálogo, protegidas, listar/desactivar/reactivar
-  config.py             config.json (IP, opciones, apps desactivadas, historial)
-  gui.py                interfaz tkinter
-tests/test_core.py      pruebas con una tele simulada (python -m unittest discover -s tests)
+main.py                       punto de entrada
+tvcleaner/                    programa de PC (Python + tkinter)
+  adb.py  parsers.py          ADB y lectura de salidas
+  cleaner.py  debloat.py      limpieza y bloatware
+  extras.py  apkinstall.py    extras de la tele e instalación de APK
+  backup.py                   copias de seguridad
+  discovery.py                buscar la tele en la red
+  messenger.py  notify.py     página web de mensajes y envío a la tele
+  launcher.py                 instalar y controlar el launcher
+  launcher_config.py          contrato de configuración PC <-> tele
+  config.py                   config.json
+  gui.py  gui_tabs.py         interfaz
+launcher/                     TV Cleaner Home (Kotlin + Jetpack Compose)
+.github/workflows/            compilación automática del launcher
+tests/                        pruebas (python -m unittest discover -s tests)
 ```
 
-Tus configuraciones viven en `config.json` (no se sube a Git). Puedes ampliar a mano:
+Tus ajustes viven en `config.json` y las copias en `copias/` (no se suben a Git). En `config.json` puedes ampliar a mano `extra_protected` (apps que nunca se tocan) y `extra_safe` (apps que consideras seguras de quitar).
 
-- `extra_protected`: paquetes que el programa nunca debe tocar.
-- `extra_safe`: paquetes que consideras seguros de quitar (aparecen sin el modo avanzado).
+## Estado de las pruebas
 
-## Ideas para siguientes versiones
+- Programa de PC: 49 pruebas automáticas con una tele simulada, más una prueba de la interfaz completa en un entorno virtual.
+- **Pendiente de probar en tu Bravia real**: los comandos de limpieza, el cambio de pantalla de inicio y el launcher. El launcher aún no se ha compilado en un entorno real: si GitHub Actions da algún error de compilación, hay que corregirlo.
 
-Limpieza programada, perfiles con nombre, desinstalar apps de usuario, instalar APKs, captura de pantalla, monitor de RAM en vivo, lanzar apps, exportar/importar la lista de apps desactivadas.
+## Ideas siguientes
 
-## Nota
-
-Probado con una tele simulada y la interfaz en un entorno virtual. Los comandos de limpieza (`pm trim-caches`, `am kill-all`) dependen de la versión de Android de cada tele: si alguno falla, el programa lo indica en el resultado y en el Registro.
+Tiempo (Open-Meteo), fondos de pantalla propios o fondo del día, carpetas de apps, bloqueo con PIN, limpieza programada, perfiles con nombre, lista de bloatware por modelo.

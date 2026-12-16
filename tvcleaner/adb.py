@@ -104,6 +104,16 @@ class Adb:
     def disconnect(self, serial):
         return self.run(["disconnect", serial], timeout=10).out
 
+    def mdns_services(self):
+        """Teles que anuncian depuración inalámbrica: [(tipo, host, puerto)], tipo 'connect' o 'pair'."""
+        out = self.run(["mdns", "services"], timeout=15).out
+        found = []
+        for line in out.splitlines():
+            m = re.match(r"^\S+\s+_adb-tls-(connect|pairing)\._tcp\.?\s+(\d{1,3}(?:\.\d{1,3}){3}):(\d+)", line.strip())
+            if m:
+                found.append(("pair" if m.group(1) == "pairing" else "connect", m.group(2), int(m.group(3))))
+        return found
+
 
 class Device:
     def __init__(self, adb, serial):
@@ -121,6 +131,9 @@ class Device:
                 )
             raise AdbError(res.out)
         return res
+
+    def install(self, path, timeout=300):
+        return self.adb.run(["-s", self.serial, "install", "-r", str(path)], timeout=timeout)
 
     def info(self):
         def prop(name):
@@ -160,3 +173,9 @@ def download_platform_tools(dest_dir, progress=None):
     zip_path.unlink()
     exe = dest_dir / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
     return str(exe)
+
+
+def shell_quote(text):
+    """Entrecomilla un texto para el shell de la tele (sh). Seguro ante comillas y símbolos."""
+    clean = "".join(ch if (ch >= " " and ch != "\x7f") else " " for ch in str(text))
+    return "'" + clean.replace("'", "'\\''") + "'"

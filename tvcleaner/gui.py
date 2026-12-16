@@ -8,6 +8,7 @@ from tkinter import filedialog, messagebox, ttk
 from . import __version__, cleaner, debloat
 from .adb import Adb, AdbError, Device, download_platform_tools
 from .config import Config, app_dir
+from .gui_tabs import ExtraTabsMixin
 from .parsers import fmt_kb
 
 RISK_TEXT = {
@@ -27,12 +28,12 @@ def friendly(exc):
     return text
 
 
-class App(tk.Tk):
+class App(ExtraTabsMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"TV Cleaner {__version__}")
-        self.geometry("980x700")
-        self.minsize(840, 580)
+        self.geometry("1200x780")
+        self.minsize(1100, 680)
 
         self.base = app_dir()
         self.cfg = Config(self.base / "config.json")
@@ -45,6 +46,7 @@ class App(tk.Tk):
 
         self._build()
         self.after(100, self._poll)
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.log(f"TV Cleaner {__version__} iniciado")
         self._refresh_adb_label()
 
@@ -134,6 +136,11 @@ class App(tk.Tk):
         sb.pack(side="right", fill="y")
         return frame, tree
 
+    def on_close(self):
+        if getattr(self, "msg_server", None):
+            self.msg_server.stop()
+        self.destroy()
+
     # ------------------------------------------------------------------ construcción
     def _build(self):
         style = ttk.Style(self)
@@ -146,6 +153,7 @@ class App(tk.Tk):
         self._tab_conn()
         self._tab_clean()
         self._tab_bloat()
+        self._build_extra_tabs()
         self._tab_log()
 
         bar = ttk.Frame(self)
@@ -181,6 +189,7 @@ class App(tk.Tk):
         ttk.Button(btns, text="Conectar", command=self.on_connect).pack(side="left")
         ttk.Button(btns, text="Desconectar", command=self.on_disconnect).pack(side="left", padx=6)
         ttk.Button(btns, text="Emparejar (código)…", command=self.on_pair).pack(side="left")
+        ttk.Button(btns, text="Buscar tele en la red", command=self.on_scan).pack(side="left", padx=6)
 
         adbf = ttk.LabelFrame(tab, text="ADB", padding=10)
         adbf.pack(fill="x", pady=(6, 0))
@@ -268,6 +277,7 @@ class App(tk.Tk):
             )
             self.log(f"Conectado a {self.device.serial} ({info['modelo']})")
             self.refresh_apps()
+            self.lc_refresh_status()
 
         self.run_bg(work, done, "Conectando…")
 

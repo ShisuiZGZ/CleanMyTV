@@ -11,3 +11,8 @@ tvcleaner.log
 # ADB descargado por el programa
 platform-tools/
 .vscode/
+# Copias de seguridad locales y compilaciones del launcher
+copias/
+.gradle/
+launcher/**/build/
+launcher/local.properties

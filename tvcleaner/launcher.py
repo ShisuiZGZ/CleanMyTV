@@ -1,0 +1,116 @@
+"""Instalar y controlar el launcher propio (TV Cleaner Home) en la tele."""
+import json
+import re
+
+from .adb import AdbError, shell_quote, valid_package
+from .apkinstall import install_apk
+from .launcher_config import encode_payload, validate_config
+
+LAUNCHER_PACKAGE = "app.tvcleaner.home"
+AUTHORITY = LAUNCHER_PACKAGE + ".config"
+MAIN_ACTIVITY = LAUNCHER_PACKAGE + "/.MainActivity"
+APK_NAME = "tvcleaner-home.apk"
+HOME_ROLE = "android.app.role.HOME"
+
+
+def is_installed(dev):
+    out = dev.shell(f"pm list packages {LAUNCHER_PACKAGE}").out
+    return f"package:{LAUNCHER_PACKAGE}" in out.split()
+
+
+def install(dev, apk_path):
+    ok, out, hint = install_apk(dev, apk_path)
+    if ok:
+        prepare_permissions(dev)
+    return ok, out, hint
+
+
+def prepare_permissions(dev):
+    """Permisos para poder mostrar mensajes encima de otras apps."""
+    dev.shell(f"appops set {LAUNCHER_PACKAGE} SYSTEM_ALERT_WINDOW allow")
+    dev.shell(f"pm grant {LAUNCHER_PACKAGE} android.permission.POST_NOTIFICATIONS")  # puede fallar en Android < 13
+
+
+def get_home_holder(dev):
+    """Paquete que hace de pantalla de inicio ahora mismo ('' si no se sabe)."""
+    out = dev.shell(f"cmd role get-role-holders --user 0 {HOME_ROLE}").out.strip()
+    for token in out.replace(",", " ").split():
+        if valid_package(token):
+            return token
+    out = dev.shell(
+        "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+    ).out
+    for line in reversed(out.splitlines()):
+        m = re.match(r"^\s*([A-Za-z0-9_.]+)/", line)
+        if m and valid_package(m.group(1)):
+            return m.group(1)
+    return ""
+
+
+def set_as_home(dev, cfg):
+    """Hace de TV Cleaner Home la pantalla de inicio. Si no queda activa, deja todo como estaba."""
+    if not is_installed(dev):
+        raise AdbError("El launcher no está instalado en la tele.")
+    prev = get_home_holder(dev)
+    if prev and prev != LAUNCHER_PACKAGE:
+        cfg.data["launcher_state"]["previous_home"] = prev
+        cfg.save()
+    dev.shell(f"cmd role add-role-holder --user 0 {HOME_ROLE} {LAUNCHER_PACKAGE}")
+    if get_home_holder(dev) != LAUNCHER_PACKAGE:
+        dev.shell(f"cmd package set-home-activity --user 0 {MAIN_ACTIVITY}")
+    if get_home_holder(dev) != LAUNCHER_PACKAGE:
+        restore_home(dev, cfg, quiet=True)
+        raise AdbError(
+            "La tele no ha aceptado el nuevo launcher como pantalla de inicio. "
+            "Se ha dejado el original como estaba."
+        )
+    return prev
+
+
+def restore_home(dev, cfg, quiet=False):
+    """Vuelve al launcher que había antes."""
+    prev = cfg.data["launcher_state"].get("previous_home", "")
+    if prev and valid_package(prev) and prev != LAUNCHER_PACKAGE:
+        dev.shell(f"cmd role add-role-holder --user 0 {HOME_ROLE} {prev}")
+    else:
+        dev.shell(f"cmd role remove-role-holder --user 0 {HOME_ROLE} {LAUNCHER_PACKAGE}")
+    holder = get_home_holder(dev)
+    if holder == LAUNCHER_PACKAGE and not quiet:
+        raise AdbError("No se pudo restaurar el launcher original. Hazlo desde Ajustes → Aplicaciones → Aplicaciones predeterminadas.")
+    return holder
+
+
+def _call(dev, method, payload):
+    arg = shell_quote(encode_payload(payload))
+    res = dev.shell(f"content call --uri content://{AUTHORITY} --method {method} --arg {arg}", timeout=30)
+    ok = "ok=true" in res.out.lower().replace(" ", "")
+    return ok, res.out
+
+
+def push_config(dev, config):
+    ok, out = _call(dev, "set_config", validate_config(config))
+    if not ok:
+        raise AdbError(f"El launcher no aceptó la configuración: {out}")
+
+
+def fetch_apps(dev):
+    """Apps que el launcher puede abrir: [{'package','label'}]. Vacío si no está instalado."""
+    res = dev.shell(f"content query --uri content://{AUTHORITY}/apps", timeout=30)
+    for line in res.out.splitlines():
+        m = re.match(r"^Row:\s*\d+\s+json=(.*)$", line.strip())
+        if m:
+            try:
+                items = json.loads(m.group(1))
+            except ValueError:
+                return []
+            return [
+                {"package": i["package"], "label": str(i.get("label", i["package"]))}
+                for i in items
+                if isinstance(i, dict) and valid_package(i.get("package", ""))
+            ]
+    return []
+
+
+def show_message(dev, title, text, seconds):
+    ok, out = _call(dev, "show_message", {"title": title, "text": text, "seconds": seconds})
+    return ok
