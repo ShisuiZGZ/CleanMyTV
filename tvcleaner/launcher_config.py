@@ -25,11 +25,26 @@ QUICK_ITEMS = ["settings", "wifi", "bluetooth", "display", "sound"]
 
 MAX_ROWS = 12
 MAX_APPS_PER_ROW = 40
+MAX_DOCK = 8
+WALLPAPER_MODES = ["photos", "theme"]
+WEATHER_UNITS = ["c", "f"]
+# Plataformas de streaming entre las que elegir (nombres como los usa TMDB en España)
+PLATFORM_CHOICES = [
+    "Netflix",
+    "Disney Plus",
+    "Max",
+    "Amazon Prime Video",
+    "Movistar Plus+",
+    "Filmin",
+    "Apple TV Plus",
+    "SkyShowtime",
+    "Rakuten TV",
+]
 _HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _ID_RE = re.compile(r"^[a-z0-9_]{1,24}$")
 
 DEFAULT_CONFIG = {
-    "version": 1,
+    "version": 2,
     "theme": "aurora",
     "accent": "",  # vacío = el del tema
     "tile_shape": "rounded",
@@ -44,7 +59,30 @@ DEFAULT_CONFIG = {
     ],
     "hidden": [],
     "quick": ["settings", "wifi", "bluetooth"],
+    # --- v2: inicio nuevo
+    "dock": [],  # apps de la barra inferior (hasta 8)
+    "wallpaper": {"mode": "photos", "interval": 90, "dim": 30},  # dim = % de oscurecido
+    "art": {"interval": 45, "show_caption": True},  # presentación en reposo / salvapantallas
+    "weather": {"enabled": False, "city": "", "lat": 0.0, "lon": 0.0, "unit": "c"},
+    "recents": True,
+    "players": ["Yo", "Pareja"],
+    "movies": {"platforms": [], "region": "ES"},
 }
+
+
+_PLATFORM_RE = re.compile(r"^[A-Za-z0-9 +.\-]{1,30}$")
+
+
+def _int_range(value, lo, hi, default):
+    if isinstance(value, bool) or not isinstance(value, int):
+        return default
+    return value if lo <= value <= hi else default
+
+
+def _float_range(value, lo, hi, default):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    return float(value) if lo <= value <= hi else default
 
 
 def _bool(value, default):
@@ -105,6 +143,37 @@ def validate_config(data):
     base["hidden"] = _pkgs(data.get("hidden"), 200)
     if isinstance(data.get("quick"), list):
         base["quick"] = [q for q in dict.fromkeys(data["quick"]) if q in QUICK_ITEMS]
+
+    # --- v2
+    base["dock"] = _pkgs(data.get("dock"), MAX_DOCK)
+    wp = data.get("wallpaper") if isinstance(data.get("wallpaper"), dict) else {}
+    if wp.get("mode") in WALLPAPER_MODES:
+        base["wallpaper"]["mode"] = wp["mode"]
+    base["wallpaper"]["interval"] = _int_range(wp.get("interval"), 10, 3600, base["wallpaper"]["interval"])
+    base["wallpaper"]["dim"] = _int_range(wp.get("dim"), 0, 80, base["wallpaper"]["dim"])
+    art = data.get("art") if isinstance(data.get("art"), dict) else {}
+    base["art"]["interval"] = _int_range(art.get("interval"), 10, 3600, base["art"]["interval"])
+    base["art"]["show_caption"] = _bool(art.get("show_caption"), base["art"]["show_caption"])
+    we = data.get("weather") if isinstance(data.get("weather"), dict) else {}
+    base["weather"]["enabled"] = _bool(we.get("enabled"), False)
+    if isinstance(we.get("city"), str):
+        base["weather"]["city"] = we["city"].strip()[:60]
+    base["weather"]["lat"] = _float_range(we.get("lat"), -90.0, 90.0, 0.0)
+    base["weather"]["lon"] = _float_range(we.get("lon"), -180.0, 180.0, 0.0)
+    if we.get("unit") in WEATHER_UNITS:
+        base["weather"]["unit"] = we["unit"]
+    base["recents"] = _bool(data.get("recents"), True)
+    players = data.get("players")
+    if isinstance(players, list):
+        names = [p.strip()[:16] if isinstance(p, str) and p.strip() else d for p, d in zip(players, DEFAULT_CONFIG["players"])]
+        base["players"] = names + DEFAULT_CONFIG["players"][len(names):]
+    mv = data.get("movies") if isinstance(data.get("movies"), dict) else {}
+    plats = mv.get("platforms") if isinstance(mv.get("platforms"), list) else []
+    base["movies"]["platforms"] = [
+        p.strip() for p in dict.fromkeys(plats) if isinstance(p, str) and _PLATFORM_RE.match(p.strip())
+    ][:12]
+    if isinstance(mv.get("region"), str) and re.fullmatch(r"[A-Z]{2}", mv["region"]):
+        base["movies"]["region"] = mv["region"]
     return base
 
 

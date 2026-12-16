@@ -135,6 +135,14 @@ class Device:
     def install(self, path, timeout=300):
         return self.adb.run(["-s", self.serial, "install", "-r", str(path)], timeout=timeout)
 
+    def push(self, local, remote, timeout=120):
+        """Copia un archivo del PC a la tele (adb push)."""
+        res = self.adb.run(["-s", self.serial, "push", str(local), remote], timeout=timeout)
+        low = res.out.lower()
+        if res.rc != 0 or "error" in low or "failed" in low or "no such file" in low:
+            raise AdbError(f"No se pudo copiar {Path(str(local)).name}: {res.out.strip()[:200]}")
+        return res
+
     def info(self):
         def prop(name):
             return self.shell(f"getprop {name}").out.strip() or "?"

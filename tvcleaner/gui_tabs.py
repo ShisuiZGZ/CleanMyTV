@@ -8,7 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 
-from . import apkinstall, backup, debloat, discovery, extras, launcher, launcher_config, notify
+from . import apkinstall, backup, debloat, discovery, extras, launcher, launcher_config, notify, theme
 from .adb import AdbError
 from .messenger import MessageServer
 
@@ -39,8 +39,10 @@ class ExtraTabsMixin:
         self.msg_server = None
         self.lc_apps = []
         self._tab_extras()
+        self.nb.section("Comunicar")
         self._tab_messages()
         self._tab_tools()
+        self.nb.section("Launcher")
         self._tab_launcher()
 
     def fire(self, fn):
@@ -153,7 +155,7 @@ class ExtraTabsMixin:
         ttk.Button(btns, text="Aplicar", command=self.on_dns_apply).pack(side="left")
         ttk.Button(btns, text="Volver a automático", command=self.on_dns_reset).pack(side="left", padx=6)
         ttk.Button(btns, text="Ver estado", command=self.on_dns_status).pack(side="left")
-        self.lbl_dns = ttk.Label(dns, text="", foreground="#666")
+        self.lbl_dns = ttk.Label(dns, text="", foreground=theme.MUTED)
         self.lbl_dns.grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         anim = ttk.LabelFrame(right, text="Velocidad de animaciones", padding=10)
@@ -161,7 +163,7 @@ class ExtraTabsMixin:
         self.v_anim = tk.StringVar(value=list(extras.ANIMATION_SCALES)[1])
         ttk.Combobox(anim, textvariable=self.v_anim, values=list(extras.ANIMATION_SCALES), state="readonly", width=22).pack(side="left")
         ttk.Button(anim, text="Aplicar", command=self.on_anim_apply).pack(side="left", padx=8)
-        ttk.Label(anim, text="Menos animaciones = tele más ágil.", foreground="#666").pack(side="left")
+        ttk.Label(anim, text="Menos animaciones = tele más ágil.", foreground=theme.MUTED).pack(side="left")
 
         sysf = ttk.LabelFrame(right, text="Sistema", padding=10)
         sysf.pack(fill="x")
@@ -273,7 +275,7 @@ class ExtraTabsMixin:
             text="Abre el enlace en el móvil (misma Wi-Fi), escribe el PIN y el mensaje. Quien tenga el enlace y el PIN puede mandar mensajes a tu tele.\n"
             "La primera vez, el Firewall de Windows pedirá permiso: acepta solo para 'Redes privadas'.\n"
             "El programa y la conexión con la tele deben estar abiertos mientras uses la página.",
-            foreground="#666",
+            foreground=theme.MUTED,
             justify="left",
         ).grid(row=2, column=0, columnspan=5, sticky="w", pady=(10, 0))
 
@@ -295,11 +297,11 @@ class ExtraTabsMixin:
 
         self.run_bg(lambda: notify.send_message(self.device, title, text, secs), done, "Enviando mensaje…")
 
-    def _server_send(self, title, text, seconds):
+    def _server_send(self, title, text, seconds, sender=""):
         dev = self.device
         if not dev:
             return False, "La tele no está conectada al programa."
-        how = notify.send_message(dev, title, text, seconds)
+        how = notify.send_message(dev, title, text, seconds, sender)
         self.log(f"Mensaje desde la web ({how}): {text[:60]}")
         return True, "Enviado a la tele ✓"
 
@@ -356,7 +358,7 @@ class ExtraTabsMixin:
         ttk.Label(
             apk,
             text="Instala solo APK de fuentes de confianza (por ejemplo, la web oficial del desarrollador).",
-            foreground="#666",
+            foreground=theme.MUTED,
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
         apk.columnconfigure(0, weight=1)
 
@@ -368,7 +370,7 @@ class ExtraTabsMixin:
         ttk.Label(
             tab,
             text="Una copia guarda qué apps tienes desactivadas y todos tus ajustes (limpieza, listas protegidas y launcher).",
-            foreground="#666",
+            foreground=theme.MUTED,
         ).pack(anchor="w")
 
     def on_pick_apk(self):
@@ -472,17 +474,17 @@ class ExtraTabsMixin:
         # --- estado
         st = ttk.LabelFrame(left, text="TV Cleaner Home en tu tele", padding=8)
         st.pack(fill="x")
-        self.lbl_lc_state = ttk.Label(st, text="Conecta con la tele para ver el estado.", justify="left", wraplength=400)
+        self.lbl_lc_state = ttk.Label(st, text="Conecta con la tele para ver el estado.", justify="left", wraplength=380)
         self.lbl_lc_state.pack(anchor="w")
         row1 = ttk.Frame(st)
         row1.pack(fill="x", pady=(6, 0))
         ttk.Button(row1, text="Instalar launcher…", command=self.on_lc_install).pack(side="left")
         ttk.Button(row1, text="Usar como inicio", command=self.on_lc_set_home).pack(side="left", padx=4)
-        ttk.Button(row1, text="Volver al original", command=self.on_lc_restore_home).pack(side="left")
         row2 = ttk.Frame(st)
         row2.pack(fill="x", pady=(6, 0))
-        ttk.Button(row2, text="Abrir en la tele (probar)", command=self.on_lc_open).pack(side="left")
-        ttk.Button(row2, text="Actualizar estado", command=self.lc_refresh_status).pack(side="left", padx=4)
+        ttk.Button(row2, text="Volver al original", command=self.on_lc_restore_home).pack(side="left")
+        ttk.Button(row2, text="Abrir (probar)", command=self.on_lc_open).pack(side="left", padx=4)
+        ttk.Button(row2, text="Actualizar", command=self.lc_refresh_status).pack(side="left")
 
         # --- apariencia
         ap = ttk.LabelFrame(left, text="Apariencia", padding=8)
@@ -503,7 +505,7 @@ class ExtraTabsMixin:
         ttk.Label(form, text="Color de acento:").grid(row=0, column=0, sticky="w")
         ttk.Entry(form, textvariable=self.v_lc_accent, width=10).grid(row=0, column=1, sticky="w", padx=6)
         ttk.Button(form, text="Elegir…", command=self._pick_accent).grid(row=0, column=2, sticky="w")
-        ttk.Label(form, text="(vacío = el del tema)", foreground="#666").grid(row=0, column=3, sticky="w", padx=6)
+        ttk.Label(form, text="Vacío = el color del tema.", foreground=theme.MUTED).grid(row=5, column=0, columnspan=4, sticky="w", pady=(4, 0))
         ttk.Label(form, text="Forma de las apps:").grid(row=1, column=0, sticky="w", pady=4)
         cb = ttk.Combobox(form, textvariable=self.v_lc_shape, values=list(SHAPE_LABELS.values()), state="readonly", width=12)
         cb.grid(row=1, column=1, sticky="w", padx=6)
@@ -527,7 +529,7 @@ class ExtraTabsMixin:
         c1 = ttk.Frame(cols)
         c1.pack(side="left", fill="y")
         ttk.Label(c1, text="Filas").pack(anchor="w")
-        self.lb_rows = tk.Listbox(c1, width=17, height=12, exportselection=False)
+        self.lb_rows = tk.Listbox(c1, width=18, height=12, exportselection=False)
         self.lb_rows.pack()
         self.lb_rows.bind("<<ListboxSelect>>", lambda e: self._render_row_apps())
         b1 = ttk.Frame(c1)
@@ -544,7 +546,7 @@ class ExtraTabsMixin:
         c2.pack(side="left", fill="y", padx=6)
         self.lbl_row_apps = ttk.Label(c2, text="Apps de la fila")
         self.lbl_row_apps.pack(anchor="w")
-        self.lb_row_apps = tk.Listbox(c2, width=15, height=12, exportselection=False, selectmode="extended")
+        self.lb_row_apps = tk.Listbox(c2, width=13, height=12, exportselection=False, selectmode="extended")
         self.lb_row_apps.pack()
         b2 = ttk.Frame(c2)
         b2.pack(fill="x", pady=4)
@@ -555,7 +557,7 @@ class ExtraTabsMixin:
         c3 = ttk.Frame(cols)
         c3.pack(side="left", fill="both", expand=True)
         ttk.Label(c3, text="Apps de la tele").pack(anchor="w")
-        frame, self.tree_lc_apps = self._make_tree(c3, [("app", "App"), ("state", "")], [130, 55], height=11)
+        frame, self.tree_lc_apps = self._make_tree(c3, [("app", "App"), ("state", "")], [125, 60], height=11)
         frame.pack(fill="both", expand=True)
         b3 = ttk.Frame(c3)
         b3.pack(fill="x", pady=4)
@@ -564,7 +566,7 @@ class ExtraTabsMixin:
         ttk.Label(
             rf,
             text="La fila 'Todas las apps' muestra todo lo que no hayas ocultado. 'Ocultar' quita una app de esa fila.",
-            foreground="#666",
+            foreground=theme.MUTED,
             wraplength=560,
             justify="left",
         ).pack(anchor="w", pady=(6, 0))
@@ -593,6 +595,8 @@ class ExtraTabsMixin:
         self._lc_loading = False
         self._draw_themes()
         self._render_rows()
+        if hasattr(self, "_reload_home_ui"):
+            self._reload_home_ui()
 
     # --- apariencia
     def _draw_themes(self):
@@ -608,7 +612,7 @@ class ExtraTabsMixin:
             c.create_rectangle(x + 8, y + h - 14, x + 28, y + h - 6, fill=t["accent"], outline="")
             outline = "#ffffff" if t["id"] == sel else "#555555"
             c.create_rectangle(x, y, x + w, y + h, outline=outline, width=3 if t["id"] == sel else 1)
-            c.create_text(x + w / 2, y + h + 12, text=t["name"], font=("Segoe UI", 9, "bold" if t["id"] == sel else "normal"))
+            c.create_text(x + w / 2, y + h + 12, text=t["name"], fill=theme.FG, font=("Segoe UI", 9, "bold" if t["id"] == sel else "normal"))
 
     def _on_theme_click(self, event):
         w, h, gap = SW, SH, SGAP
@@ -779,6 +783,8 @@ class ExtraTabsMixin:
         for a in sorted(self.lc_apps, key=lambda x: x["label"].lower()):
             t.insert("", "end", iid=a["package"], values=(a["label"], "oculta" if a["package"] in hidden else ""))
         self._render_row_apps()
+        if hasattr(self, "tree_dock_apps"):
+            self._render_dock_apps()
 
     def lc_load_apps(self):
         if not self._need_device():

@@ -15,6 +15,20 @@ import org.json.JSONObject
  */
 data class RowConfig(val id: String, val title: String, val type: String, val apps: List<String>)
 
+data class WallpaperConfig(val mode: String = "photos", val interval: Int = 90, val dim: Int = 30)
+
+data class ArtConfig(val interval: Int = 45, val showCaption: Boolean = true)
+
+data class WeatherConfig(
+    val enabled: Boolean = false,
+    val city: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    val unit: String = "c",
+)
+
+data class MoviesConfig(val platforms: List<String> = emptyList(), val region: String = "ES")
+
 data class HomeConfig(
     val theme: String = "aurora",
     val accent: String = "",
@@ -30,9 +44,16 @@ data class HomeConfig(
     ),
     val hidden: Set<String> = emptySet(),
     val quick: List<String> = listOf("settings", "wifi", "bluetooth"),
+    val dock: List<String> = emptyList(),
+    val wallpaper: WallpaperConfig = WallpaperConfig(),
+    val art: ArtConfig = ArtConfig(),
+    val weather: WeatherConfig = WeatherConfig(),
+    val recents: Boolean = true,
+    val players: List<String> = listOf("Yo", "Pareja"),
+    val movies: MoviesConfig = MoviesConfig(),
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
-        put("version", 1)
+        put("version", 2)
         put("theme", theme)
         put("accent", accent)
         put("tile_shape", tileShape)
@@ -58,17 +79,70 @@ data class HomeConfig(
         )
         put("hidden", JSONArray(hidden.toList()))
         put("quick", JSONArray(quick))
+        put("dock", JSONArray(dock))
+        put(
+            "wallpaper",
+            JSONObject().apply {
+                put("mode", wallpaper.mode)
+                put("interval", wallpaper.interval)
+                put("dim", wallpaper.dim)
+            },
+        )
+        put(
+            "art",
+            JSONObject().apply {
+                put("interval", art.interval)
+                put("show_caption", art.showCaption)
+            },
+        )
+        put(
+            "weather",
+            JSONObject().apply {
+                put("enabled", weather.enabled)
+                put("city", weather.city)
+                put("lat", weather.lat)
+                put("lon", weather.lon)
+                put("unit", weather.unit)
+            },
+        )
+        put("recents", recents)
+        put("players", JSONArray(players))
+        put(
+            "movies",
+            JSONObject().apply {
+                put("platforms", JSONArray(movies.platforms))
+                put("region", movies.region)
+            },
+        )
     }
 
     companion object {
         const val MAX_ROWS = 12
         const val MAX_APPS_PER_ROW = 40
+        const val MAX_DOCK = 8
+        val WALLPAPER_MODES = setOf("photos", "theme")
+        val WEATHER_UNITS = setOf("c", "f")
         val SHAPES = setOf("rounded", "square", "pill")
         val QUICK_ITEMS = listOf("settings", "wifi", "bluetooth", "display", "sound")
 
         private val HEX = Regex("^#[0-9A-Fa-f]{6}$")
         private val PKG = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
         private val ID = Regex("^[a-z0-9_]{1,24}$")
+        private val PLATFORM = Regex("^[A-Za-z0-9 +.\\-]{1,30}$")
+        private val REGION = Regex("^[A-Z]{2}$")
+
+        private fun intIn(o: JSONObject?, key: String, lo: Int, hi: Int, def: Int): Int {
+            if (o == null || !o.has(key)) return def
+            val v = o.opt(key)
+            return if (v is Int && v in lo..hi) v else def
+        }
+
+        private fun dblIn(o: JSONObject?, key: String, lo: Double, hi: Double, def: Double): Double {
+            if (o == null || !o.has(key)) return def
+            val v = o.opt(key)
+            val d = (v as? Number)?.toDouble() ?: return def
+            return if (d in lo..hi) d else def
+        }
 
         fun isValidPackage(name: String): Boolean = PKG.matches(name)
 
@@ -95,6 +169,43 @@ data class HomeConfig(
                 (0 until arr.length()).mapNotNull { arr.optString(it, null) }.filter { it in QUICK_ITEMS }.distinct()
             } ?: d.quick
 
+            val dock = o.optJSONArray("dock")?.let { parsePackages(it, MAX_DOCK) } ?: emptyList()
+            val wp = o.optJSONObject("wallpaper")
+            val wallpaper = WallpaperConfig(
+                mode = wp?.optString("mode", "")?.takeIf { it in WALLPAPER_MODES } ?: d.wallpaper.mode,
+                interval = intIn(wp, "interval", 10, 3600, d.wallpaper.interval),
+                dim = intIn(wp, "dim", 0, 80, d.wallpaper.dim),
+            )
+            val ar = o.optJSONObject("art")
+            val art = ArtConfig(
+                interval = intIn(ar, "interval", 10, 3600, d.art.interval),
+                showCaption = ar?.optBoolean("show_caption", d.art.showCaption) ?: d.art.showCaption,
+            )
+            val we = o.optJSONObject("weather")
+            val weather = WeatherConfig(
+                enabled = we?.optBoolean("enabled", false) ?: false,
+                city = we?.optString("city", "")?.trim()?.take(60) ?: "",
+                lat = dblIn(we, "lat", -90.0, 90.0, 0.0),
+                lon = dblIn(we, "lon", -180.0, 180.0, 0.0),
+                unit = we?.optString("unit", "")?.takeIf { it in WEATHER_UNITS } ?: "c",
+            )
+            val defPlayers = d.players
+            val players = o.optJSONArray("players")?.let { arr ->
+                defPlayers.mapIndexed { i, def ->
+                    val n = arr.optString(i, "").trim().take(16)
+                    if (n.isEmpty()) def else n
+                }
+            } ?: defPlayers
+            val mv = o.optJSONObject("movies")
+            val platforms = mv?.optJSONArray("platforms")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optString(it, null)?.trim() }
+                    .filter { PLATFORM.matches(it) }.distinct().take(12)
+            } ?: emptyList()
+            val movies = MoviesConfig(
+                platforms = platforms,
+                region = mv?.optString("region", "")?.takeIf { REGION.matches(it) } ?: "ES",
+            )
+
             return HomeConfig(
                 theme = theme,
                 accent = accent,
@@ -107,6 +218,13 @@ data class HomeConfig(
                 rows = rows,
                 hidden = hidden,
                 quick = quick,
+                dock = dock,
+                wallpaper = wallpaper,
+                art = art,
+                weather = weather,
+                recents = o.optBoolean("recents", true),
+                players = players,
+                movies = movies,
             )
         }
 

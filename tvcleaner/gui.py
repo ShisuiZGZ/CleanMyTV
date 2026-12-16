@@ -5,9 +5,10 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, cleaner, debloat
+from . import __version__, cleaner, debloat, theme
 from .adb import Adb, AdbError, Device, download_platform_tools
 from .config import Config, app_dir
+from .gui_media import MediaTabsMixin
 from .gui_tabs import ExtraTabsMixin
 from .parsers import fmt_kb
 
@@ -28,12 +29,12 @@ def friendly(exc):
     return text
 
 
-class App(ExtraTabsMixin, tk.Tk):
+class App(MediaTabsMixin, ExtraTabsMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(f"TV Cleaner {__version__}")
-        self.geometry("1200x780")
-        self.minsize(1100, 680)
+        self.geometry("1360x820")
+        self.minsize(1280, 720)
 
         self.base = app_dir()
         self.cfg = Config(self.base / "config.json")
@@ -100,6 +101,7 @@ class App(ExtraTabsMixin, tk.Tk):
             self.busy = False
             self.progress.stop()
             self.status.set(self._conn_text())
+            self._update_conn_chip()
             if done:
                 done(res, exc)
             elif exc:
@@ -114,6 +116,12 @@ class App(ExtraTabsMixin, tk.Tk):
         if self.device:
             return f"Conectado a {self.device.serial}"
         return "Sin conexión"
+
+    def _update_conn_chip(self):
+        if self.device:
+            self.lbl_conn.configure(text=f"●  Conectado · {self.device.serial}", fg=theme.GOOD)
+        else:
+            self.lbl_conn.configure(text="●  Sin conexión", fg=theme.BAD)
 
     def _need_device(self):
         if not self.device:
@@ -143,25 +151,32 @@ class App(ExtraTabsMixin, tk.Tk):
 
     # ------------------------------------------------------------------ construcción
     def _build(self):
-        style = ttk.Style(self)
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-        self.nb = ttk.Notebook(self)
-        self.nb.pack(fill="both", expand=True, padx=8, pady=(8, 0))
+        theme.apply_theme(self)
+
+        head = ttk.Frame(self, padding=(18, 12, 18, 4))
+        head.pack(fill="x")
+        ttk.Label(head, text="TV Cleaner", style="Header.TLabel").pack(side="left")
+        ttk.Label(head, text=f"v{__version__}", style="Muted.TLabel").pack(side="left", padx=(8, 0), pady=(8, 0))
+        self.lbl_conn = tk.Label(head, text="●  Sin conexión", bg=theme.BG, fg=theme.BAD, font=("Segoe UI", 10, "bold"))
+        self.lbl_conn.pack(side="right")
+
+        bar = ttk.Frame(self, padding=(14, 6))
+        bar.pack(side="bottom", fill="x")
+        self.status = tk.StringVar(value="Sin conexión")
+        ttk.Label(bar, textvariable=self.status, style="Muted.TLabel").pack(side="left")
+        self.progress = ttk.Progressbar(bar, mode="indeterminate", length=140)
+        self.progress.pack(side="right")
+
+        self.nb = theme.SideNotebook(self)
+        self.nb.pack(fill="both", expand=True, padx=(8, 8), pady=(0, 0))
+        self.nb.section("Tu tele")
         self._tab_conn()
         self._tab_clean()
         self._tab_bloat()
         self._build_extra_tabs()
+        self._build_media_tabs()
+        self.nb.section("Programa")
         self._tab_log()
-
-        bar = ttk.Frame(self)
-        bar.pack(fill="x", padx=8, pady=6)
-        self.status = tk.StringVar(value="Sin conexión")
-        ttk.Label(bar, textvariable=self.status).pack(side="left")
-        self.progress = ttk.Progressbar(bar, mode="indeterminate", length=140)
-        self.progress.pack(side="right")
 
     # --- Conexión
     def _tab_conn(self):
@@ -181,7 +196,7 @@ class App(ExtraTabsMixin, tk.Tk):
         ttk.Label(
             form,
             text="La IP está en la tele: Ajustes → Red → tu Wi-Fi (o en Opciones de desarrollador).",
-            foreground="#666",
+            foreground=theme.MUTED,
         ).grid(row=1, column=0, columnspan=4, sticky="w", pady=(2, 0))
 
         btns = ttk.Frame(tab)
@@ -196,7 +211,7 @@ class App(ExtraTabsMixin, tk.Tk):
         ttk.Entry(adbf, textvariable=self.v_adb, width=60).grid(row=0, column=0, sticky="we")
         ttk.Button(adbf, text="Buscar…", command=self.on_browse_adb).grid(row=0, column=1, padx=6)
         ttk.Button(adbf, text="Descargar ADB", command=self.on_download_adb).grid(row=0, column=2)
-        self.lbl_adb = ttk.Label(adbf, text="", foreground="#666")
+        self.lbl_adb = ttk.Label(adbf, text="", foreground=theme.MUTED)
         self.lbl_adb.grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
         adbf.columnconfigure(0, weight=1)
 
@@ -209,7 +224,7 @@ class App(ExtraTabsMixin, tk.Tk):
             "Primera vez: la tele mostrará un aviso 'Permitir depuración'. Acéptalo y marca 'Permitir siempre'.\n"
             "Si tu tele solo ofrece 'Depuración inalámbrica' con código, usa 'Emparejar (código)…' antes de conectar."
         )
-        ttk.Label(tab, text=help_txt, foreground="#666", justify="left").pack(anchor="w", pady=(12, 0))
+        ttk.Label(tab, text=help_txt, foreground=theme.MUTED, justify="left").pack(anchor="w", pady=(12, 0))
 
     def _refresh_adb_label(self):
         path = self.adb.find()
@@ -447,7 +462,7 @@ class App(ExtraTabsMixin, tk.Tk):
         ttk.Button(row, text="Desactivar seleccionadas", command=self.on_disable).pack(side="left", padx=6)
         ttk.Button(row, text="Reactivar seleccionadas", command=self.on_enable).pack(side="left")
         ttk.Button(row, text="Restaurar todo lo que desactivé", command=self.on_restore_all).pack(side="left", padx=6)
-        self.lbl_count = ttk.Label(row, text="", foreground="#666")
+        self.lbl_count = ttk.Label(row, text="", foreground=theme.MUTED)
         self.lbl_count.pack(side="right")
 
     def render_bloat(self, *_):

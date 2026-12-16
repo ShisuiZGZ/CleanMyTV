@@ -328,7 +328,7 @@ class MessengerTests(unittest.TestCase):
     def setUp(self):
         self.sent = []
 
-        def send(title, text, seconds):
+        def send(title, text, seconds, sender=""):
             self.sent.append((title, text, seconds))
             return True, "Enviado"
 
@@ -391,7 +391,7 @@ class MessengerTests(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_send_error_is_reported(self):
-        def boom(t, x, s):
+        def boom(t, x, s, f=""):
             raise AdbError("tele apagada")
 
         srv = MessageServer(boom, host="127.0.0.1", port=0, min_interval=0)

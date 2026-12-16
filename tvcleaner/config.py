@@ -36,6 +36,8 @@ DEFAULTS = {
     "launcher_state": {"previous_home": ""},
     # Página web local para mandar mensajes a la tele
     "messages": {"port": 8765, "pin": ""},
+    # Clave gratuita de TMDB para el catálogo de películas (solo se guarda en este PC)
+    "tmdb_key": "",
     "history": [],
 }
 

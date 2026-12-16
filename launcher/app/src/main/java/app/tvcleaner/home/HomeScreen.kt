@@ -1,31 +1,28 @@
 package app.tvcleaner.home
 
-import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -40,14 +37,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,150 +49,74 @@ import androidx.core.graphics.drawable.toBitmap
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private data class RowData(val id: String, val title: String, val apps: List<AppEntry>)
-
-private data class TileImage(val bitmap: ImageBitmap?, val isBanner: Boolean)
-
-private val TextPrimary = Color(0xFFE6EAF5)
-private val TextSecondary = Color(0xFFCCD3E6)
-
-private fun parseAccent(hex: String): Color? =
+private fun iconOf(context: android.content.Context, app: AppEntry): ImageBitmap? =
     try {
-        if (hex.isEmpty()) null else Color(android.graphics.Color.parseColor(hex))
-    } catch (e: IllegalArgumentException) {
+        app.info.loadIcon(context.packageManager).toBitmap(128, 128).asImageBitmap()
+    } catch (e: Throwable) {
         null
     }
 
-private fun buildRows(apps: List<AppEntry>, config: HomeConfig): List<RowData> {
-    val byPkg = apps.associateBy { it.pkg }
-    val visible = apps.filter { it.pkg !in config.hidden }
-    val rows = config.rows.mapNotNull { r ->
-        val list = if (r.type == "all") visible else r.apps.mapNotNull { byPkg[it] }
-        if (list.isEmpty()) null else RowData(r.id, r.title, list)
-    }
-    return if (rows.isEmpty() && visible.isNotEmpty()) listOf(RowData("all", "Todas las apps", visible)) else rows
-}
-
-private fun quickLabel(id: String): String =
-    when (id) {
-        "settings" -> "Ajustes"
-        "wifi" -> "Wi-Fi"
-        "bluetooth" -> "Bluetooth"
-        "display" -> "Pantalla"
-        "sound" -> "Sonido"
-        else -> id
-    }
-
-private fun loadTileImage(context: Context, app: AppEntry): TileImage {
-    val pm = context.packageManager
-    return try {
-        val banner = app.info.activityInfo.loadBanner(pm)
-        if (banner != null) {
-            TileImage(banner.toBitmap(320, 180).asImageBitmap(), true)
-        } else {
-            TileImage(app.info.loadIcon(pm).toBitmap(128, 128).asImageBitmap(), false)
-        }
-    } catch (e: Throwable) {
-        TileImage(null, false)
+private fun timeAgo(ms: Long): String {
+    val min = (ms / 60_000L).toInt()
+    return when {
+        min < 1 -> "ahora"
+        min < 60 -> "hace $min min"
+        else -> "hace ${min / 60} h"
     }
 }
-
-@Composable
-private fun rememberNow(stepMs: Long): State<Long> =
-    produceState(initialValue = System.currentTimeMillis(), key1 = stepMs) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(stepMs)
-        }
-    }
 
 @Composable
 fun HomeScreen(
     apps: List<AppEntry>,
     config: HomeConfig,
     idle: Boolean,
+    refreshTick: Int,
     onLaunch: (AppEntry) -> Unit,
     onQuick: (String) -> Unit,
+    onAllApps: () -> Unit,
+    onMovies: () -> Unit,
+    showContent: Boolean = true,
 ) {
+    val ctx = LocalContext.current
     val theme = Themes.byId(config.theme)
     val accent = parseAccent(config.accent) ?: theme.accent
-    val shape: Shape = when (config.tileShape) {
-        "square" -> RoundedCornerShape(4.dp)
-        "pill" -> RoundedCornerShape(40.dp)
-        else -> RoundedCornerShape(18.dp)
-    }
-    val rows = remember(apps, config) { buildRows(apps, config) }
-    val firstFocus = remember { FocusRequester() }
-
-    LaunchedEffect(idle, rows.isEmpty()) {
-        if (!idle && rows.isNotEmpty()) {
-            try {
-                firstFocus.requestFocus()
-            } catch (e: Exception) {
-                // todavía no hay nada enfocable
-            }
-        }
+    val photos = remember(refreshTick, config.wallpaper.mode) {
+        if (config.wallpaper.mode == "photos") Media.artFiles(ctx) else emptyList()
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.linearGradient(theme.colors)),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        PhotoBackground(
+            files = photos,
+            intervalSec = config.wallpaper.interval,
+            dimPercent = config.wallpaper.dim,
+            fallback = Brush.linearGradient(theme.colors),
+        )
         if (idle) {
-            IdleScreen(config, accent)
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                Header(config, accent, onQuick)
-                if (rows.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        BasicText(
-                            "No hay apps para mostrar",
-                            style = TextStyle(color = TextSecondary, fontSize = 20.sp, textAlign = TextAlign.Center),
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 48.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(rows, key = { it.id }) { row ->
-                            Column {
-                                BasicText(
-                                    row.title,
-                                    modifier = Modifier.padding(start = 48.dp, bottom = 6.dp),
-                                    style = TextStyle(color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-                                )
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                ) {
-                                    itemsIndexed(row.apps, key = { _, a -> a.pkg }) { index, app ->
-                                        val isFirst = row.id == rows.first().id && index == 0
-                                        AppTile(
-                                            app = app,
-                                            shape = shape,
-                                            accent = accent,
-                                            modifier = if (isFirst) Modifier.focusRequester(firstFocus) else Modifier,
-                                            onClick = { onLaunch(app) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            ArtSlideshow(config, accent)
+        } else if (showContent) {
+            HomeContent(apps, config, accent, refreshTick, onLaunch, onQuick, onAllApps, onMovies)
         }
     }
 }
 
 @Composable
-private fun Header(config: HomeConfig, accent: Color, onQuick: (String) -> Unit) {
+private fun HomeContent(
+    apps: List<AppEntry>,
+    config: HomeConfig,
+    accent: Color,
+    refreshTick: Int,
+    onLaunch: (AppEntry) -> Unit,
+    onQuick: (String) -> Unit,
+    onAllApps: () -> Unit,
+    onMovies: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val shape = shapeFor(config)
     val now by rememberNow(10_000L)
+    val weather by rememberWeather(config.weather)
     val timeFmt = remember(config.clock24h) {
         SimpleDateFormat(if (config.clock24h) "HH:mm" else "h:mm a", Locale.getDefault())
     }
@@ -208,144 +126,248 @@ private fun Header(config: HomeConfig, accent: Color, onQuick: (String) -> Unit)
             Locale.getDefault(),
         )
     }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 48.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
+    val byPkg = remember(apps) { apps.associateBy { it.pkg } }
+    val visible = remember(apps, config.hidden) { apps.filter { it.pkg !in config.hidden } }
+    val favorites = remember(apps, config) {
+        config.rows.firstOrNull { it.type == "apps" }?.apps?.mapNotNull { byPkg[it] }.orEmpty()
+    }
+
+    // Barra inferior: la elegida en el PC, o las favoritas, o las primeras apps.
+    val dockApps = remember(apps, config) {
+        config.dock.mapNotNull { byPkg[it] }
+            .ifEmpty { favorites.take(6) }
+            .ifEmpty { visible.take(6) }
+    }
+
+    // Fila de "usadas recientemente" (si no hay permiso o historial, se enseñan las favoritas).
+    val recent by produceState(initialValue = emptyList<AppEntry>(), apps, refreshTick, config.recents) {
+        value = if (!config.recents) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) {
+                Recents.recentPackages(ctx).mapNotNull { byPkg[it] }.filter { it.pkg !in config.hidden }.take(8)
+            }
+        }
+    }
+    val suggestions = recent.ifEmpty { favorites.ifEmpty { visible } }.take(8)
+    val suggestionsTitle = if (recent.isNotEmpty()) "Usadas recientemente" else "Tus favoritas"
+
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(dockApps.isEmpty()) {
+        try {
+            firstFocus.requestFocus()
+        } catch (e: Exception) {
+            // todavía no hay nada enfocable
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Arriba a la izquierda: saludo, tiempo y fecha
+        Column(Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 28.dp)) {
             if (config.greeting.isNotBlank()) {
                 BasicText(
                     config.greeting,
-                    style = TextStyle(color = accent, fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                    style = TextStyle(color = accent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                 )
             }
-            if (config.showClock) {
+            val w = weather
+            if (w != null) {
                 BasicText(
-                    timeFmt.format(Date(now)),
-                    style = TextStyle(color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold),
+                    "${w.emoji} ${w.temp}°",
+                    style = TextStyle(color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Light),
                 )
             }
             if (config.showDate) {
                 BasicText(
                     dateFmt.format(Date(now)).replaceFirstChar { it.uppercase() },
-                    style = TextStyle(color = TextSecondary, fontSize = 16.sp),
+                    style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp),
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            config.quick.forEach { id ->
-                QuickChip(label = quickLabel(id), accent = accent, onClick = { onQuick(id) })
+
+        // Arriba en el centro: reloj gigante translúcido
+        if (config.showClock) {
+            BasicText(
+                timeFmt.format(Date(now)),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                style = TextStyle(color = Color.White.copy(alpha = 0.55f), fontSize = 92.sp, fontWeight = FontWeight.Light),
+            )
+        }
+
+        // Arriba a la derecha: último mensaje en tarjeta de cristal
+        val msg = MessageStore.last
+        if (msg != null && now - msg.at < 6 * 3600_000L) {
+            MessageCard(msg, now, accent, Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 28.dp))
+        }
+
+        // Abajo: sugerencias + barra de cristal
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp)) {
+            BasicText(
+                suggestionsTitle,
+                modifier = Modifier.padding(start = 40.dp, bottom = 4.dp),
+                style = TextStyle(color = Color.White.copy(alpha = 0.9f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item(key = "movie_night") {
+                    MovieSuggestionCard(accent = accent, shape = shape, onClick = onMovies)
+                }
+                items(suggestions, key = { it.pkg }) { app ->
+                    AppTile(
+                        app = app,
+                        shape = shape,
+                        accent = accent,
+                        modifier = Modifier,
+                        onClick = { onLaunch(app) },
+                        width = 168,
+                        height = 94,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(86.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    Modifier
+                        .glass(RoundedCornerShape(50), Color(0x40FFFFFF))
+                        .padding(horizontal = 22.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    dockApps.forEachIndexed { i, app ->
+                        DockItem(
+                            label = app.label,
+                            accent = accent,
+                            onClick = { onLaunch(app) },
+                            modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                        ) {
+                            val icon = remember(app.pkg) { iconOf(ctx, app) }
+                            if (icon != null) {
+                                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(44.dp))
+                            } else {
+                                BasicText(app.label.take(1).uppercase(), style = TextStyle(color = Color.White, fontSize = 24.sp))
+                            }
+                        }
+                    }
+                    DockItem(
+                        label = "Todas las apps",
+                        accent = accent,
+                        onClick = onAllApps,
+                        modifier = if (dockApps.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier,
+                    ) { DockGlyph("⋯") }
+                    DockItem(label = "Noche de cine", accent = accent, onClick = onMovies) { DockGlyph("🎬") }
+                    DockItem(label = "Ajustes", accent = accent, onClick = { onQuick("settings") }) { DockGlyph("⚙") }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun QuickChip(label: String, accent: Color, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        Modifier
-            .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(50))
-            .background(if (focused) accent else Color(0x33FFFFFF))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-    ) {
-        BasicText(
-            label,
-            style = TextStyle(
-                color = if (focused) Color(0xFF0B0F1A) else Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-        )
-    }
+private fun DockGlyph(text: String) {
+    BasicText(text, style = TextStyle(color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold))
 }
 
+/** Icono del dock: al enfocarlo crece y muestra su nombre encima, como en iOS/tvOS. */
 @Composable
-private fun AppTile(
-    app: AppEntry,
-    shape: Shape,
+private fun DockItem(
+    label: String,
     accent: Color,
-    modifier: Modifier,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "tileScale")
-    val image = remember(app.pkg) { loadTileImage(context, app) }
-
-    Column(Modifier.width(196.dp)) {
+    val scale by animateFloatAsState(if (focused) 1.3f else 1f, label = "dockScale")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(20.dp).width(70.dp), contentAlignment = Alignment.Center) {
+            if (focused) {
+                BasicText(
+                    label,
+                    style = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Box(
             modifier
-                .fillMaxWidth()
-                .height(110.dp)
+                .size(52.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
                 .onFocusChanged { focused = it.isFocused }
-                .clip(shape)
-                .background(Color(0x26FFFFFF))
-                .then(if (focused) Modifier.border(3.dp, accent, shape) else Modifier)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (focused) accent.copy(alpha = 0.55f) else Color.Transparent)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
+}
+
+@Composable
+private fun MovieSuggestionCard(accent: Color, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "movieCardScale")
+    Column(Modifier.width(168.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(94.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .glass(shape, accent.copy(alpha = if (focused) 0.55f else 0.28f))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            val bmp = image.bitmap
-            if (bmp == null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BasicText("🎬", style = TextStyle(fontSize = 30.sp))
                 BasicText(
-                    app.label.take(1).uppercase(),
-                    style = TextStyle(color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold),
+                    "¿Qué vemos hoy?",
+                    style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                 )
-            } else if (image.isBanner) {
-                Image(
-                    bitmap = bmp,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(64.dp))
             }
         }
         BasicText(
-            app.label,
+            "Noche de cine",
             modifier = Modifier.padding(top = 8.dp, start = 4.dp),
-            style = TextStyle(
-                color = if (focused) accent else TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = if (focused) accent else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium),
         )
     }
 }
 
 @Composable
-private fun IdleScreen(config: HomeConfig, accent: Color) {
-    val now by rememberNow(1_000L)
-    val timeFmt = remember(config.clock24h) {
-        SimpleDateFormat(if (config.clock24h) "HH:mm" else "h:mm a", Locale.getDefault())
-    }
-    val dateFmt = remember {
-        SimpleDateFormat(
-            android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"),
-            Locale.getDefault(),
-        )
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BasicText(
-                timeFmt.format(Date(now)),
-                style = TextStyle(color = Color.White, fontSize = 110.sp, fontWeight = FontWeight.Bold),
-            )
-            BasicText(
-                dateFmt.format(Date(now)).replaceFirstChar { it.uppercase() },
-                style = TextStyle(color = accent, fontSize = 26.sp, fontWeight = FontWeight.Medium),
-            )
+private fun MessageCard(msg: StoredMessage, now: Long, accent: Color, modifier: Modifier) {
+    val who = msg.from.ifEmpty { "Mensaje" }
+    Column(
+        modifier
+            .width(290.dp)
+            .glass(RoundedCornerShape(22.dp), Color(0x4D101828))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(who.take(1).uppercase(), style = TextStyle(color = Color(0xFF0B0F1A), fontSize = 16.sp, fontWeight = FontWeight.Bold))
+            }
+            Column(Modifier.padding(start = 10.dp)) {
+                BasicText(who, style = TextStyle(color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                BasicText(timeAgo(now - msg.at), style = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp))
+            }
         }
+        BasicText(
+            msg.text,
+            modifier = Modifier.padding(top = 10.dp),
+            style = TextStyle(color = Color.White, fontSize = 16.sp),
+            maxLines = 5,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

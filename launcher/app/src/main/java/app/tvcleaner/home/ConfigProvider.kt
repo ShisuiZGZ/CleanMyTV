@@ -17,7 +17,7 @@ import org.json.JSONObject
  *
  *   set_config   arg = base64(JSON de configuración)
  *   get_config   devuelve el JSON actual
- *   show_message arg = base64({"title","text","seconds"})
+ *   show_message arg = base64({"title","text","seconds","from"})
  *   ping
  *   query .../apps  -> una fila con la columna json = [{"package","label"}, ...]
  */
@@ -60,7 +60,8 @@ class ConfigProvider : ContentProvider() {
                     val title = o.optString("title", "Mensaje").trim().take(60).ifEmpty { "Mensaje" }
                     val text = o.optString("text", "").trim().take(300)
                     require(text.isNotEmpty()) { "mensaje vacío" }
-                    MessageOverlay.show(ctx, title, text, o.optInt("seconds", 8))
+                    val from = o.optString("from", "").trim().take(24)
+                    MessageOverlay.show(ctx, title, text, o.optInt("seconds", 8), from)
                     result(true)
                 }
                 else -> result(false, "unknown method")

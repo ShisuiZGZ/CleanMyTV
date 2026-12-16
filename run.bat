@@ -6,6 +6,11 @@ where py >nul 2>nul && set PY=py -3
 if not defined PY where python >nul 2>nul && set PY=python
 if not defined PY goto nopython
 %PY% -c "import tkinter" >nul 2>nul || goto notk
+rem Aspecto moderno (opcional): si no hay internet o falla, el programa sigue funcionando con el aspecto clasico.
+%PY% -c "import sv_ttk, PIL" >nul 2>nul || (
+  echo Instalando complementos de aspecto ^(solo la primera vez^)...
+  %PY% -m pip install --disable-pip-version-check -q -r requirements.txt
+)
 %PY% main.py
 if errorlevel 1 (
   echo.

@@ -29,6 +29,7 @@ def prepare_permissions(dev):
     """Permisos para poder mostrar mensajes encima de otras apps."""
     dev.shell(f"appops set {LAUNCHER_PACKAGE} SYSTEM_ALERT_WINDOW allow")
     dev.shell(f"pm grant {LAUNCHER_PACKAGE} android.permission.POST_NOTIFICATIONS")  # puede fallar en Android < 13
+    dev.shell(f"appops set {LAUNCHER_PACKAGE} GET_USAGE_STATS allow")  # fila de "usadas recientemente"
 
 
 def open_launcher(dev):
@@ -120,6 +121,6 @@ def fetch_apps(dev):
     return []
 
 
-def show_message(dev, title, text, seconds):
-    ok, out = _call(dev, "show_message", {"title": title, "text": text, "seconds": seconds})
+def show_message(dev, title, text, seconds, sender=""):
+    ok, out = _call(dev, "show_message", {"title": title, "text": text, "seconds": seconds, "from": sender})
     return ok

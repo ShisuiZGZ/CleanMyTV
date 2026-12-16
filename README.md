@@ -12,9 +12,19 @@ Programa para Windows, con interfaz gráfica, para limpiar tu Android TV (Sony B
 - **Mensajes:** envía un mensaje que sale en la pantalla de la tele, y una **página web local** para mandarlos desde el móvil (protegida con PIN).
 - **Herramientas:** instalar APK y copias de seguridad / restauración de tu estado y ajustes.
 - **Launcher:** instala y configura TV Cleaner Home (temas, color, filas, orden de apps, reloj, modo reposo).
+- **Inicio:** fondo de fotos, tiempo junto al reloj, fila de usadas recientemente y dock de cristal con las apps que elijas.
+- **Arte:** tus fotos + arte de dominio público (Art Institute of Chicago) para el fondo y el salvapantallas. Se envían a la tele por ADB.
+- **Películas:** catálogo de TMDB (clave gratis) según vuestras plataformas, para la «Noche de cine» de la tele.
 
 **TV Cleaner Home (launcher de la tele)**
-Pantalla de inicio propia, sin anuncios ni recomendaciones: 7 temas, color de acento, forma de las apps, filas que tú organizas, reloj y fecha, saludo, modo reposo con reloj grande y mensajes en pantalla. Se configura desde el PC.
+Pantalla de inicio propia, sin anuncios ni recomendaciones:
+- **Inicio estilo galería:** fondo de fotos que rota, reloj gigante translúcido, tiempo y fecha, tarjeta de cristal con el último mensaje, fila de «Usadas recientemente» y un dock de cristal (el icono enfocado crece y muestra su nombre).
+- **Todas las apps:** las filas de siempre (7 temas, color de acento, forma de las apps, orden a tu gusto).
+- **Mensajes:** tarjeta de cristal que entra por la derecha encima de cualquier app, con el nombre de quien escribe y una barra de cuenta atrás.
+- **Reposo / salvapantallas:** fotos de arte con fundido y zoom lento, hora y título de la obra.
+- **Noche de cine:** para elegir película entre dos. *Preguntas por turnos* (cada uno responde en secreto), *deslizar tipo Tinder* (coinciden = ganan) e *historial* (lo visto o descartado no vuelve a salir). Funciona con una lista básica de ~150 películas y, con tu clave gratuita de TMDB, con catálogo y pósters de tus plataformas.
+
+Todo se configura desde el PC.
 
 ## Requisitos
 
@@ -28,6 +38,18 @@ Pantalla de inicio propia, sin anuncios ni recomendaciones: 7 temas, color de ac
 3. Usa el resto de pestañas.
 
 Para un `.exe` portable: `build.bat` (crea `dist\TVCleaner.exe`).
+
+## Aspecto moderno del programa
+
+`run.bat` instala solo la primera vez dos complementos (`sv-ttk` para el tema oscuro y `Pillow` para miniaturas de fotos). Si no hay internet, el programa funciona igual con el aspecto clásico. A mano: `pip install -r requirements.txt`.
+
+## Película, arte y tiempo: de dónde salen los datos
+
+- **Películas:** [TMDB](https://www.themoviedb.org). Necesitas una cuenta gratuita y una *clave de API* (Ajustes → API); se pega en la pestaña Películas y se guarda solo en tu PC. *Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.*
+- **Arte:** obras de dominio público del [Art Institute of Chicago](https://www.artic.edu/open-access). Tus propias fotos van en la carpeta `arte/` (jpg, png, webp).
+- **Tiempo:** [Open-Meteo](https://open-meteo.com) (sin clave). La tele consulta el tiempo cada 30 minutos y el PC solo busca tu ciudad una vez.
+- La descarga de fotos y pósters se hace **desde el PC** y se copia a la tele con ADB; la tele solo necesita internet para el tiempo.
+- La fila «Usadas recientemente» usa el permiso de *uso de apps*, que el programa concede por ADB al instalar el launcher.
 
 ## Compilar el launcher (GitHub Actions)
 
@@ -68,10 +90,14 @@ tvcleaner/                    programa de PC (Python + tkinter)
   backup.py                   copias de seguridad
   discovery.py                buscar la tele en la red
   messenger.py  notify.py     página web de mensajes y envío a la tele
+  art.py  movies.py           fotos de arte, catálogo de películas (TMDB) y envío a la tele
+  weather.py  netutil.py      buscar ciudad (Open-Meteo) y descargas con límites
+  theme.py                    tema oscuro y barra lateral
   launcher.py                 instalar y controlar el launcher
   launcher_config.py          contrato de configuración PC <-> tele
   config.py                   config.json
   gui.py  gui_tabs.py         interfaz
+  gui_media.py                pestañas Inicio, Arte y Películas
 launcher/                     TV Cleaner Home (Kotlin + Jetpack Compose)
 .github/workflows/            compilación automática del launcher
 tests/                        pruebas (python -m unittest discover -s tests)
@@ -81,9 +107,10 @@ Tus ajustes viven en `config.json` y las copias en `copias/` (no se suben a Git)
 
 ## Estado de las pruebas
 
-- Programa de PC: 49 pruebas automáticas con una tele simulada, más una prueba de la interfaz completa en un entorno virtual.
-- **Pendiente de probar en tu Bravia real**: los comandos de limpieza, el cambio de pantalla de inicio y el launcher. El launcher aún no se ha compilado en un entorno real: si GitHub Actions da algún error de compilación, hay que corregirlo.
+- Programa de PC: pruebas automáticas con una tele simulada y red simulada (TMDB, Art Institute y Open-Meteo no se llaman en las pruebas), más una prueba de la interfaz completa en un entorno virtual.
+- **Pendiente de probar en tu Bravia real**: el nuevo inicio, la «Noche de cine», los mensajes de cristal y el salvapantallas. El código Kotlin nuevo se compila por primera vez en GitHub Actions: si falla, copia el error y se corrige.
+- Algunas Sony ignoran el salvapantallas de terceros; por eso el inicio de TV Cleaner también pasa las fotos solo cuando la tele lleva un rato sin usarse.
 
 ## Ideas siguientes
 
-Tiempo (Open-Meteo), fondos de pantalla propios o fondo del día, carpetas de apps, bloqueo con PIN, limpieza programada, perfiles con nombre, lista de bloatware por modelo.
+Carpetas de apps, widgets de calendario, bloqueo con PIN, limpieza programada, perfiles con nombre, lista de bloatware por modelo.

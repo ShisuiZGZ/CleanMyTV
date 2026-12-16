@@ -25,6 +25,8 @@ PAGE = """<!doctype html>
  small{color:#7d88bd}
 </style></head><body><main>
 <h1>📺 Mensaje a la tele</h1>
+<label for="from">Tu nombre (opcional)</label>
+<input id="from" maxlength="24" placeholder="Quién escribe">
 <label for="title">Título (opcional)</label>
 <input id="title" maxlength="60" placeholder="Mensaje">
 <label for="text">Mensaje</label>
@@ -38,12 +40,14 @@ __PIN_FIELD__
 </main>
 <script>
 const $=id=>document.getElementById(id);
+try{$("from").value=localStorage.getItem("tv_from")||""}catch(e){}
 $("text").addEventListener("input",()=>{$("count").textContent=$("text").value.length+" / 300"});
 $("go").addEventListener("click",async()=>{
+  try{localStorage.setItem("tv_from",$("from").value)}catch(e){}
   const b=$("go"),m=$("msg");b.disabled=true;m.className="";m.textContent="Enviando…";
   try{
     const r=await fetch("/send",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({title:$("title").value,text:$("text").value,seconds:parseInt($("seconds").value),pin:$("pin")?$("pin").value:""})});
+      body:JSON.stringify({from:$("from").value,title:$("title").value,text:$("text").value,seconds:parseInt($("seconds").value),pin:$("pin")?$("pin").value:""})});
     const j=await r.json();m.className=j.ok?"ok":"err";m.textContent=j.message;
     if(j.ok)$("text").value="",$("count").textContent="0 / 300";
   }catch(e){m.className="err";m.textContent="No se pudo contactar con el programa."}
@@ -56,7 +60,7 @@ PIN_FIELD = '<label for="pin">PIN</label><input id="pin" type="password" inputmo
 
 
 class MessageServer:
-    """send_fn(title, text, seconds) -> (ok, mensaje). Se llama desde un hilo del servidor."""
+    """send_fn(title, text, seconds, sender) -> (ok, mensaje). Se llama desde un hilo del servidor."""
 
     def __init__(self, send_fn, pin="", host="0.0.0.0", port=8765, min_interval=2.0, on_log=None):
         self.send_fn = send_fn
@@ -156,6 +160,9 @@ class MessageServer:
             if now - self._last_send < self.min_interval:
                 return 429, False, "Demasiado rápido: espera un par de segundos."
             title, text, seconds = body.get("title", ""), body.get("text", ""), body.get("seconds", 8)
+            sender = body.get("from", "")
+            if not isinstance(sender, str) or len(sender) > 24:
+                sender = ""
             if not isinstance(title, str) or not isinstance(text, str) or not text.strip():
                 return 400, False, "Escribe un mensaje."
             if len(text) > 300 or len(title) > 60:
@@ -164,7 +171,7 @@ class MessageServer:
                 seconds = 8
             self._last_send = now
         try:
-            ok, msg = self.send_fn(title, text, seconds)
+            ok, msg = self.send_fn(title, text, seconds, sender)
         except Exception as exc:  # noqa: BLE001
             return 502, False, f"No se pudo enviar: {exc}"
         return (200 if ok else 502), ok, msg
