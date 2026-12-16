@@ -1,8 +1,10 @@
 """Localizar una ciudad (Open-Meteo, sin clave) para que la tele muestre el tiempo."""
+import time
 import urllib.parse
 
 from .netutil import NetError, fetch_json
 
+FORECAST = "https://api.open-meteo.com/v1/forecast"
 GEOCODE = "https://geocoding-api.open-meteo.com/v1/search"
 
 
@@ -25,6 +27,21 @@ def geocode(city, fetch=fetch_json):
     return {"city": name, "lat": round(lat, 4), "lon": round(lon, 4)}
 
 
+def fetch_now(lat, lon, unit="c", fetch=fetch_json):
+    """Tiempo actual desde el PC (Open-Meteo). Devuelve {'now_temp','now_code','now_ts'}."""
+    q = urllib.parse.urlencode({
+        "latitude": f"{float(lat):.4f}", "longitude": f"{float(lon):.4f}",
+        "current": "temperature_2m,weather_code",
+        "temperature_unit": "fahrenheit" if unit == "f" else "celsius",
+    })
+    data = fetch(f"{FORECAST}?{q}")
+    try:
+        cur = data["current"]
+        return {"now_temp": int(round(float(cur["temperature_2m"]))), "now_code": int(cur.get("weather_code", -1)), "now_ts": int(time.time())}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise NetError("Respuesta del tiempo no válida.") from exc
+
+
 def check_tv_network(dev):
     """Comprueba desde la tele si hay internet y si resuelve los servidores del tiempo. Devuelve texto legible."""
     lines = []
@@ -37,6 +54,8 @@ def check_tv_network(dev):
             lines.append(f"✘ {label}: la tele no sabe resolver el nombre (problema de DNS o de red)")
         else:
             lines.append(f"✘ {label}: sin respuesta")
+    perm = dev.shell("dumpsys package app.tvcleaner.home | grep 'android.permission.INTERNET'").out.strip()
+    lines.append("\nPermiso INTERNET del launcher: " + ("; ".join(perm.split("\n")[:2]) if perm else "no aparece"))
     ver = dev.shell("dumpsys package app.tvcleaner.home | grep versionName").out.strip()
     if "versionName=" in ver:
         v = ver.split("versionName=")[1].split()[0]

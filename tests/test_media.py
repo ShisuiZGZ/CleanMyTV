@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from test_core import FakeDevice  # noqa: E402
-from tvcleaner import art, movies, weather  # noqa: E402
+from tvcleaner import art, launcher_config, movies, weather  # noqa: E402
 from tvcleaner.adb import AdbError, ShellResult  # noqa: E402
 from tvcleaner.netutil import NetError  # noqa: E402
 
@@ -45,6 +45,17 @@ class WeatherTests(unittest.TestCase):
             weather.geocode("xyz", fetch=lambda url, **kw: {})
         with self.assertRaises(NetError):
             weather.geocode("  ")
+
+
+class WeatherNowTests(unittest.TestCase):
+    def test_fetch_now(self):
+        r = weather.fetch_now(40.0, -3.0, "c", fetch=lambda url: {"current": {"temperature_2m": 11.6, "weather_code": 3}})
+        self.assertEqual((r["now_temp"], r["now_code"]), (12, 3))
+        self.assertGreater(r["now_ts"], 0)
+
+    def test_validate_keeps_now(self):
+        c = launcher_config.validate_config({"weather": {"enabled": True, "lat": 1, "lon": 2, "now_temp": 9, "now_code": 61, "now_ts": 1700000000}})
+        self.assertEqual(c["weather"]["now_temp"], 9)
 
 
 class NetCheckTests(unittest.TestCase):

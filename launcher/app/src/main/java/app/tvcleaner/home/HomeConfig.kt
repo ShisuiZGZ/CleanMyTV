@@ -25,6 +25,9 @@ data class WeatherConfig(
     val lat: Double = 0.0,
     val lon: Double = 0.0,
     val unit: String = "c",
+    val nowTemp: Int = 0,
+    val nowCode: Int = -1,
+    val nowTs: Long = 0L,
 )
 
 data class MoviesConfig(val platforms: List<String> = emptyList(), val region: String = "ES")
@@ -103,6 +106,9 @@ data class HomeConfig(
                 put("lat", weather.lat)
                 put("lon", weather.lon)
                 put("unit", weather.unit)
+                put("now_temp", weather.nowTemp)
+                put("now_code", weather.nowCode)
+                put("now_ts", weather.nowTs)
             },
         )
         put("recents", recents)
@@ -188,6 +194,9 @@ data class HomeConfig(
                 lat = dblIn(we, "lat", -90.0, 90.0, 0.0),
                 lon = dblIn(we, "lon", -180.0, 180.0, 0.0),
                 unit = we?.optString("unit", "")?.takeIf { it in WEATHER_UNITS } ?: "c",
+                nowTemp = (we?.optInt("now_temp", 0) ?: 0).coerceIn(-90, 150),
+                nowCode = (we?.optInt("now_code", -1) ?: -1).coerceIn(-1, 999),
+                nowTs = (we?.optLong("now_ts", 0L) ?: 0L).coerceIn(0L, 4102444800L),
             )
             val defPlayers = d.players
             val players = o.optJSONArray("players")?.let { arr ->

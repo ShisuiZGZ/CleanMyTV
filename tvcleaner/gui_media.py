@@ -143,6 +143,11 @@ class MediaTabsMixin:
                 self._refresh_weather_label()
             except Exception as exc:  # noqa: BLE001
                 self.log(f"No pude localizar la ciudad del tiempo: {exc}")
+        if w["enabled"] and (w["lat"] or w["lon"]):
+            try:
+                w.update(weather.fetch_now(w["lat"], w["lon"], w["unit"]))
+            except Exception as exc:  # noqa: BLE001
+                self.log(f"No pude pedir el tiempo desde el PC: {exc}")
 
     def on_check_net(self):
         if not self._need_device():

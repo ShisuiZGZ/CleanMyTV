@@ -63,7 +63,7 @@ DEFAULT_CONFIG = {
     "dock": [],  # apps de la barra inferior (hasta 8)
     "wallpaper": {"mode": "photos", "interval": 90, "dim": 30},  # dim = % de oscurecido
     "art": {"interval": 45, "show_caption": True},  # presentación en reposo / salvapantallas
-    "weather": {"enabled": False, "city": "", "lat": 0.0, "lon": 0.0, "unit": "c"},
+    "weather": {"enabled": False, "city": "", "lat": 0.0, "lon": 0.0, "unit": "c", "now_temp": 0, "now_code": -1, "now_ts": 0},
     "recents": True,
     "players": ["Yo", "Pareja"],
     "movies": {"platforms": [], "region": "ES"},
@@ -160,6 +160,9 @@ def validate_config(data):
         base["weather"]["city"] = we["city"].strip()[:60]
     base["weather"]["lat"] = _float_range(we.get("lat"), -90.0, 90.0, 0.0)
     base["weather"]["lon"] = _float_range(we.get("lon"), -180.0, 180.0, 0.0)
+    base["weather"]["now_temp"] = _int_range(we.get("now_temp"), -90, 150, 0)
+    base["weather"]["now_code"] = _int_range(we.get("now_code"), -1, 999, -1)
+    base["weather"]["now_ts"] = _int_range(we.get("now_ts"), 0, 4102444800, 0)
     if we.get("unit") in WEATHER_UNITS:
         base["weather"]["unit"] = we["unit"]
     base["recents"] = _bool(data.get("recents"), True)

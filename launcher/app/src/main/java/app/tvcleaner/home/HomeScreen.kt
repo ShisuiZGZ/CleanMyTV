@@ -216,8 +216,21 @@ private fun HomeContent(
         // Arriba a la derecha: widget de cristal con el último mensaje
         MessageCard(MessageStore.last, now, accent, Modifier.align(Alignment.TopEnd).padding(end = 30.dp, top = 28.dp))
 
-        // Abajo: solo el dock de cristal (favoritas + Noche de cine + Ver todas + Ajustes)
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp).fillMaxWidth().height(100.dp), contentAlignment = Alignment.BottomCenter) {
+        // Abajo: dock de cristal; el nombre de la app enfocada va FUERA, encima del dock
+        var focusedLabel by remember { mutableStateOf("") }
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
+                if (focusedLabel.isNotEmpty()) {
+                    BasicText(
+                        focusedLabel,
+                        style = TextStyle(color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
+            }
             val pill = RoundedCornerShape(50)
             Row(
                 Modifier
@@ -226,12 +239,13 @@ private fun HomeContent(
                     .border(1.dp, Color(0x40FFFFFF), pill)
                     .padding(horizontal = 20.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 dockApps.forEachIndexed { i, app ->
                     DockItem(
                         label = app.label,
                         onClick = { onLaunch(app) },
+                        onFocusLabel = { focusedLabel = it },
                         modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
                     ) {
                         val icon = remember(app.pkg) { iconOf(ctx, app) }
@@ -242,9 +256,9 @@ private fun HomeContent(
                         }
                     }
                 }
-                DockItem(label = "Noche de cine", onClick = onMovies) { DockGlyph("🎬") }
-                DockItem(label = "Todas las apps", onClick = onAllApps) { DockGlyph("⋯") }
-                DockItem(label = "Ajustes", onClick = { onQuick("settings") }) { DockGlyph("⚙") }
+                DockItem(label = "Noche de cine", onClick = onMovies, onFocusLabel = { focusedLabel = it }) { DockGlyph("🎬") }
+                DockItem(label = "Todas las apps", onClick = onAllApps, onFocusLabel = { focusedLabel = it }) { DockGlyph("⋯") }
+                DockItem(label = "Ajustes", onClick = { onQuick("settings") }, onFocusLabel = { focusedLabel = it }) { DockGlyph("⚙") }
             }
         }
     }
@@ -255,49 +269,41 @@ private fun DockGlyph(text: String) {
     BasicText(text, style = TextStyle(color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold))
 }
 
-/** Icono del dock: al enfocarlo crece, se vuelve cristal claro y muestra su nombre encima (sin colores fuertes). */
+/** Icono del dock: al enfocarlo crece y se vuelve cristal claro (sin colores fuertes). El nombre lo pinta el dock fuera. */
 @Composable
 private fun DockItem(
     label: String,
     onClick: () -> Unit,
+    onFocusLabel: (String) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.28f else 1f, label = "dockScale")
+    val scale by animateFloatAsState(if (focused) 1.25f else 1f, label = "dockScale")
     val glowAlpha by animateFloatAsState(if (focused) 1f else 0f, label = "dockGlow")
     val tile = RoundedCornerShape(15.dp)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.height(20.dp).width(100.dp), contentAlignment = Alignment.Center) {
-            if (focused) {
-                BasicText(
-                    label,
-                    style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    Box(
+        modifier
+            .size(54.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-        }
-        Box(
-            modifier
-                .size(54.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .onFocusChanged { focused = it.isFocused }
-                .clip(tile)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.10f + 0.28f * glowAlpha), Color.White.copy(alpha = 0.04f + 0.08f * glowAlpha)),
-                    ),
-                    tile,
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.10f + 0.40f * glowAlpha), tile)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { content() }
-    }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocusLabel(label)
+            }
+            .clip(tile)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.06f + 0.22f * glowAlpha), Color.White.copy(alpha = 0.02f + 0.06f * glowAlpha)),
+                ),
+                tile,
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.06f + 0.30f * glowAlpha), tile)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /** Widget de cristal de arriba a la derecha: último mensaje (o un aviso de que no hay ninguno). */

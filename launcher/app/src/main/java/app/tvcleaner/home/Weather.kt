@@ -117,15 +117,25 @@ object Weather {
         }
 }
 
+/** Tiempo que el PC dejó guardado en la config (sirve si la tele no puede salir a internet). Vale 24 h. */
+private fun pushedWeather(cfg: WeatherConfig): WeatherNow? {
+    val ageSec = System.currentTimeMillis() / 1000 - cfg.nowTs
+    return if (cfg.nowTs > 0 && ageSec in -3600..86_400) WeatherNow(cfg.nowTemp, cfg.nowCode) else null
+}
+
 @Composable
 fun rememberWeather(cfg: WeatherConfig): State<WeatherNow?> =
-    produceState<WeatherNow?>(initialValue = null, cfg) {
+    produceState<WeatherNow?>(initialValue = pushedWeather(cfg), cfg) {
         if (!cfg.enabled || (cfg.lat == 0.0 && cfg.lon == 0.0)) {
             value = null
         } else {
             while (true) {
                 val result = withContext(Dispatchers.IO) { Weather.fetchAny(cfg) }
-                if (result != null) value = result
+                if (result != null) {
+                    value = result
+                } else if (value == null) {
+                    value = pushedWeather(cfg)
+                }
                 delay(if (result != null) 30 * 60_000L else 2 * 60_000L)
             }
         }

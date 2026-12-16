@@ -44,7 +44,7 @@ class ContractTests(unittest.TestCase):
         kt_keys = set(re.findall(r'put\(\s*"(\w+)"', src))
         # claves de las filas y de los sub-objetos (se comprueban aparte)
         sub = {"id", "title", "type", "apps", "mode", "interval", "dim", "show_caption", "enabled",
-               "city", "lat", "lon", "unit", "platforms", "region"}
+               "city", "lat", "lon", "unit", "now_temp", "now_code", "now_ts", "platforms", "region"}
         kt_keys -= sub
         self.assertEqual(kt_keys, set(launcher_config.DEFAULT_CONFIG))
         d = launcher_config.DEFAULT_CONFIG
