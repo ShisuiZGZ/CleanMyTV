@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import launcher
 from .adb import AdbError
-from .netutil import NetError, fetch_bytes, fetch_json
+from .netutil import BROWSER_UA, NetError, fetch_bytes, fetch_json
 
 REMOTE_DIR = f"/sdcard/Android/data/{launcher.LAUNCHER_PACKAGE}/files/art"
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -154,8 +154,16 @@ def search_public_art(query="landscape", limit=12, fetch=fetch_json):
     return out
 
 
-def download_public_art(base, query="landscape", limit=12, search=search_public_art, fetch=fetch_bytes, progress=None):
+def _image_fetch(referer):
+    def fetch(url, **kw):
+        return fetch_bytes(url, headers={"User-Agent": BROWSER_UA, "Referer": referer, "Accept": "image/*"}, **kw)
+
+    return fetch
+
+
+def download_public_art(base, query="landscape", limit=12, search=search_public_art, fetch=None, progress=None):
     """Descarga obras de dominio público a arte/. Devuelve los nombres añadidos."""
+    fetch = fetch or _image_fetch("https://www.artic.edu/")
     d = art_dir(base)
     idx = load_index(base)
     works = search(query, limit)
@@ -186,6 +194,81 @@ def download_public_art(base, query="landscape", limit=12, search=search_public_
         raise NetError("Encontré obras pero no pude bajar las imágenes. " + errors[-1])
     save_index(base, idx)
     return added
+
+
+# ---- Metropolitan Museum of Art (dominio público, plan B) ----
+MET_SEARCH = "https://collectionapi.metmuseum.org/public/collection/v1/search"
+MET_OBJECT = "https://collectionapi.metmuseum.org/public/collection/v1/objects/{id}"
+
+
+def _is_landscape(path):
+    """True si es apaisada. Sin Pillow no se puede comprobar y se acepta."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return True
+    try:
+        with Image.open(path) as im:
+            return im.size[0] >= im.size[1] * 1.2
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def download_met_art(base, query="landscape", limit=12, fetch_meta=fetch_json, fetch=None, progress=None):
+    """Descarga obras de dominio público del Metropolitan Museum. Devuelve los nombres añadidos."""
+    import urllib.parse
+
+    fetch = fetch or _image_fetch("https://www.metmuseum.org/")
+    q = urllib.parse.urlencode({"hasImages": "true", "isPublicDomain": "true", "q": query})
+    ids = (fetch_meta(f"{MET_SEARCH}?{q}") or {}).get("objectIDs") or []
+    if not ids:
+        raise NetError("El Metropolitan no devolvió obras para esa búsqueda.")
+    import random
+
+    ids = [i for i in ids if isinstance(i, int)]
+    random.shuffle(ids)
+    d = art_dir(base)
+    idx = load_index(base)
+    added, errors = [], []
+    for n, oid in enumerate(ids[: limit * 4]):
+        if len(added) >= limit:
+            break
+        name = f"met_{oid}.jpg"
+        if (d / name).exists():
+            continue
+        try:
+            meta = fetch_meta(MET_OBJECT.format(id=oid))
+            url = meta.get("primaryImage") or meta.get("primaryImageSmall")
+            if not meta.get("isPublicDomain") or not isinstance(url, str) or not url.startswith("https://images.metmuseum.org/"):
+                continue
+            (d / name).write_bytes(fetch(url))
+        except NetError as exc:
+            errors.append(str(exc))
+            continue
+        if not _is_landscape(d / name):
+            (d / name).unlink(missing_ok=True)
+            continue
+        _shrink(d / name)
+        idx[name] = {"title": str(meta.get("title") or "Sin título")[:80], "artist": str(meta.get("artistDisplayName") or "")[:60]}
+        added.append(name)
+        if progress:
+            progress(len(added), limit)
+    save_index(base, idx)
+    if not added:
+        raise NetError("No pude bajar imágenes del Metropolitan." + (" " + errors[-1] if errors else ""))
+    return added
+
+
+def download_art(base, query="landscape", limit=12, progress=None, sources=None):
+    """Prueba el Art Institute y, si falla, el Metropolitan. Devuelve (nombres, fuente)."""
+    sources = sources or [("Art Institute of Chicago", download_public_art), ("Metropolitan Museum", download_met_art)]
+    problems = []
+    for label, func in sources:
+        try:
+            return func(base, query, limit, progress=progress), label
+        except NetError as exc:
+            problems.append(f"{label}: {exc}")
+    raise NetError("No se pudo descargar de ninguna fuente.\n" + "\n".join(problems))
 
 
 # ---- envío a la tele ----

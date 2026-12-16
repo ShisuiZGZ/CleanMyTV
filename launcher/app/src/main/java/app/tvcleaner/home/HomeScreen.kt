@@ -147,11 +147,6 @@ private fun HomeContent(
     val favorites = remember(apps, config) {
         config.rows.firstOrNull { it.type == "apps" }?.apps?.mapNotNull { byPkg[it] }.orEmpty()
     }
-    val dockApps = remember(apps, config) {
-        config.dock.mapNotNull { byPkg[it] }
-            .ifEmpty { favorites.take(6) }
-            .ifEmpty { visible.take(6) }
-    }
     val recent by produceState(initialValue = emptyList<AppEntry>(), apps, refreshTick, config.recents) {
         value = if (!config.recents) {
             emptyList()
@@ -161,11 +156,11 @@ private fun HomeContent(
             }
         }
     }
-    val suggestions = recent.ifEmpty { favorites.ifEmpty { visible } }.take(8)
-    val suggestionsTitle = if (recent.isNotEmpty()) "Usadas recientemente" else "Tus favoritas"
+    val suggestions = favorites.ifEmpty { recent.ifEmpty { visible } }.take(10)
+    val suggestionsTitle = if (favorites.isNotEmpty()) "Tus favoritas" else if (recent.isNotEmpty()) "Usadas recientemente" else "Tus apps"
 
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(dockApps.isEmpty()) {
+    LaunchedEffect(suggestions.isEmpty()) {
         try {
             firstFocus.requestFocus()
         } catch (e: Exception) {
@@ -220,102 +215,29 @@ private fun HomeContent(
         // Arriba a la derecha: widget de cristal con el último mensaje
         MessageCard(MessageStore.last, now, accent, Modifier.align(Alignment.TopEnd).padding(end = 30.dp, top = 28.dp))
 
-        // Abajo: sugerencias + dock de cristal
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)) {
+        // Abajo: una sola fila limpia: Noche de cine, tus favoritas y, al final, «Ver todas»
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp)) {
             BasicText(
                 suggestionsTitle,
                 modifier = Modifier.padding(start = 36.dp, bottom = 2.dp),
-                style = TextStyle(color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                style = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
             )
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 36.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 36.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item(key = "movie_night") {
-                    GlassCard("🎬", "Noche de cine", "¿Qué vemos hoy?", accent, shape, null, onMovies)
+                    GlassCard("🎬", "Noche de cine", "¿Qué vemos hoy?", accent, shape, null, Modifier.focusRequester(firstFocus), onMovies)
                 }
                 items(suggestions, key = { it.pkg }) { app ->
                     val icon = remember(app.pkg) { iconOf(ctx, app) }
-                    GlassCard(null, app.label, "Abrir", accent, shape, icon) { onLaunch(app) }
+                    GlassCard(null, app.label, "Abrir", accent, shape, icon, Modifier) { onLaunch(app) }
                 }
-            }
-            Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.BottomCenter) {
-                Row(
-                    Modifier
-                        .glass(RoundedCornerShape(50), Color(0x40FFFFFF))
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    dockApps.forEachIndexed { i, app ->
-                        DockItem(
-                            label = app.label,
-                            accent = accent,
-                            onClick = { onLaunch(app) },
-                            modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
-                        ) {
-                            val icon = remember(app.pkg) { iconOf(ctx, app) }
-                            if (icon != null) {
-                                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
-                            } else {
-                                BasicText(app.label.take(1).uppercase(), style = TextStyle(color = Color.White, fontSize = 24.sp))
-                            }
-                        }
-                    }
-                    DockItem(
-                        label = "Todas las apps",
-                        accent = accent,
-                        onClick = onAllApps,
-                        modifier = if (dockApps.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier,
-                    ) { DockGlyph("⋯") }
-                    DockItem(label = "Noche de cine", accent = accent, onClick = onMovies) { DockGlyph("🎬") }
-                    DockItem(label = "Ajustes", accent = accent, onClick = { onQuick("settings") }) { DockGlyph("⚙") }
+                item(key = "all_apps") {
+                    GlassCard("⋯", "Ver todas", "Todas las apps", accent, shape, null, Modifier, onAllApps)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DockGlyph(text: String) {
-    BasicText(text, style = TextStyle(color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold))
-}
-
-/** Icono del dock: al enfocarlo crece y muestra su nombre encima. */
-@Composable
-private fun DockItem(
-    label: String,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.3f else 1f, label = "dockScale")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.height(20.dp).width(90.dp), contentAlignment = Alignment.Center) {
-            if (focused) {
-                BasicText(
-                    label,
-                    style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Box(
-            modifier
-                .size(54.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .onFocusChanged { focused = it.isFocused }
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (focused) accent.copy(alpha = 0.6f) else Color(0x33000000))
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { content() }
     }
 }
 
@@ -328,14 +250,15 @@ private fun GlassCard(
     accent: Color,
     shape: Shape,
     icon: ImageBitmap?,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "cardScale")
     Row(
-        Modifier
-            .width(200.dp)
-            .height(62.dp)
+        modifier
+            .width(220.dp)
+            .height(70.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

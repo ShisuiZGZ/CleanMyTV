@@ -783,8 +783,7 @@ class ExtraTabsMixin:
         for a in sorted(self.lc_apps, key=lambda x: x["label"].lower()):
             t.insert("", "end", iid=a["package"], values=(a["label"], "oculta" if a["package"] in hidden else ""))
         self._render_row_apps()
-        if hasattr(self, "tree_dock_apps"):
-            self._render_dock_apps()
+
 
     def lc_load_apps(self):
         if not self._need_device():

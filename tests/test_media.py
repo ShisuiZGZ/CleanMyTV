@@ -117,6 +117,33 @@ class ArtTests(unittest.TestCase):
             art.download_public_art(self.base, search=lambda q, n: works, fetch=fetch)
         self.assertIn("403", str(cm.exception))
 
+    def test_met_fallback_when_aic_blocked(self):
+        def aic(base, q, n, progress=None):
+            raise NetError("HTTP Error 403: Forbidden")
+
+        def met(base, q, n, progress=None):
+            return ["met_1.jpg"]
+
+        names, source = art.download_art(self.base, sources=[("AIC", aic), ("Met", met)])
+        self.assertEqual((names, source), (["met_1.jpg"], "Met"))
+        with self.assertRaises(NetError) as cm:
+            art.download_art(self.base, sources=[("AIC", aic), ("Met", aic)])
+        self.assertIn("AIC", str(cm.exception))
+
+    def test_met_download(self):
+        def meta(url, **kw):
+            if "/search" in url:
+                return {"objectIDs": [10, 11]}
+            oid = int(url.rsplit("/", 1)[1])
+            ok = oid == 10
+            return {"isPublicDomain": True, "primaryImage": f"https://images.metmuseum.org/x/{oid}.jpg" if ok else "https://evil.example/a.jpg",
+                    "title": "Vista", "artistDisplayName": "Cole"}
+
+        art._is_landscape = lambda path: True  # las imágenes de prueba no son reales
+        added = art.download_met_art(self.base, limit=5, fetch_meta=meta, fetch=lambda url, **kw: JPEG)
+        self.assertEqual(added, ["met_10.jpg"])
+        self.assertEqual(art.list_art(self.base)[0]["artist"], "Cole")
+
     def test_push_art_syncs_remote(self):
         (art.art_dir(self.base) / "a.jpg").write_bytes(JPEG)
         dev = PushDevice()

@@ -3,6 +3,11 @@ import json
 import urllib.request
 
 USER_AGENT = "TVCleaner/0.3 (programa personal; https://github.com/ShisuiZGZ/CleanMyTV)"
+# Algunos servidores de imágenes (Cloudflare) rechazan clientes que no parecen un navegador (error 403).
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124.0 Safari/537.36 TVCleaner/0.3"
+)
 MAX_JSON = 5 * 1024 * 1024
 MAX_IMAGE = 15 * 1024 * 1024
 

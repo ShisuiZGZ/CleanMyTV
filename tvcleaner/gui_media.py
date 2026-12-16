@@ -60,7 +60,7 @@ class MediaTabsMixin:
         self.v_wp_dim = tk.IntVar(value=wp["dim"])
         ttk.Label(bg, text="Oscurecer la foto (%):").grid(row=3, column=0, sticky="w", pady=(6, 0))
         ttk.Scale(bg, from_=0, to=80, variable=self.v_wp_dim, command=lambda _v: self._home_changed(), length=170).grid(row=3, column=1, columnspan=2, sticky="w", padx=6, pady=(6, 0))
-        ttk.Label(bg, text="Más oscuro = se lee mejor el reloj y el dock.", style="Muted.TLabel").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(bg, text="Más oscuro = se lee mejor el reloj y las tarjetas.", style="Muted.TLabel").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         # --- tiempo
         wf = ttk.LabelFrame(left, text="Tiempo junto al reloj", padding=10)
@@ -88,41 +88,21 @@ class MediaTabsMixin:
         for var in (self.v_wp_mode, self.v_wp_interval, self.v_we_enabled, self.v_we_city, self.v_we_unit, self.v_recents):
             var.trace_add("write", self._home_changed)
 
-        # --- dock
-        df = ttk.LabelFrame(right, text="Barra inferior (dock de cristal)", padding=10)
-        df.pack(fill="both", expand=True)
-        cols = ttk.Frame(df)
-        cols.pack(fill="both", expand=True)
-        c1 = ttk.Frame(cols)
-        c1.pack(side="left", fill="y")
-        ttk.Label(c1, text="En el dock (máx. 8)").pack(anchor="w")
-        self.lb_dock = tk.Listbox(c1, width=22, height=12, exportselection=False, selectmode="extended")
-        self.lb_dock.pack()
-        b = ttk.Frame(c1)
-        b.pack(fill="x", pady=4)
-        ttk.Button(b, text="Quitar", width=7, command=self.on_dock_remove).pack(side="left")
-        ttk.Button(b, text="▲", width=3, command=lambda: self._move_dock(-1)).pack(side="left", padx=2)
-        ttk.Button(b, text="▼", width=3, command=lambda: self._move_dock(1)).pack(side="left")
-        c2 = ttk.Frame(cols)
-        c2.pack(side="left", fill="both", expand=True, padx=(10, 0))
-        ttk.Label(c2, text="Apps de la tele").pack(anchor="w")
-        frame, self.tree_dock_apps = self._make_tree(c2, [("app", "App")], [200], height=11)
-        frame.pack(fill="both", expand=True)
-        b2 = ttk.Frame(c2)
-        b2.pack(fill="x", pady=4)
-        ttk.Button(b2, text="← Añadir al dock", command=self.on_dock_add).pack(side="left")
-        ttk.Button(b2, text="Cargar apps de la tele", command=self.lc_load_apps).pack(side="left", padx=6)
+        # --- favoritas (se editan en la pestaña Launcher)
+        df = ttk.LabelFrame(right, text="Fila de abajo", padding=10)
+        df.pack(fill="x")
         ttk.Label(
             df,
-            text="Si dejas el dock vacío, la tele usa tus apps favoritas. Al final del dock siempre salen «Todas las apps», «Noche de cine» y «Ajustes».",
-            style="Muted.TLabel", wraplength=560, justify="left",
-        ).pack(anchor="w", pady=(6, 0))
+            text=("El inicio muestra una sola fila limpia: «Noche de cine», tus apps favoritas y, al final, «Ver todas».\n\n"
+                  "Las favoritas se eligen en la pestaña Launcher, en la fila «Favoritas» (añade, quita y ordena las apps)."),
+            justify="left", wraplength=520,
+        ).pack(anchor="w")
+        ttk.Button(df, text="Ir a Launcher", command=lambda: self.nb.select(self.tab_launcher)).pack(anchor="w", pady=(10, 0))
 
         act = ttk.Frame(right)
         act.pack(fill="x", pady=(10, 0))
         ttk.Button(act, text="Enviar a la tele", style="Accent.TButton" if theme.DARK else "TButton", command=self.on_lc_push).pack(side="left")
         ttk.Button(act, text="Abrir en la tele (probar)", command=self.on_lc_open).pack(side="left", padx=6)
-        self._render_dock()
 
     def _home_changed(self, *_):
         if self._home_loading:
@@ -180,49 +160,6 @@ class MediaTabsMixin:
 
         self.run_bg(lambda: weather.geocode(city), done, "Buscando ciudad…")
 
-    # --- dock
-    def _dock(self):
-        return self.lc["dock"]
-
-    def _render_dock(self):
-        self.lb_dock.delete(0, "end")
-        for pkg in self._dock():
-            self.lb_dock.insert("end", self._label_for(pkg))
-        self._render_dock_apps()
-
-    def _render_dock_apps(self):
-        t = self.tree_dock_apps
-        t.delete(*t.get_children())
-        for a in sorted(self.lc_apps, key=lambda x: x["label"].lower()):
-            t.insert("", "end", iid=a["package"], values=(a["label"],))
-
-    def on_dock_add(self):
-        dock = self._dock()
-        for pkg in self.tree_dock_apps.selection():
-            if pkg not in dock and len(dock) < launcher_config.MAX_DOCK:
-                dock.append(pkg)
-        self.cfg.save()
-        self._render_dock()
-
-    def on_dock_remove(self):
-        dock = self._dock()
-        for i in sorted(self.lb_dock.curselection(), reverse=True):
-            del dock[i]
-        self.cfg.save()
-        self._render_dock()
-
-    def _move_dock(self, delta):
-        sel = self.lb_dock.curselection()
-        if len(sel) != 1:
-            return
-        i, dock = sel[0], self._dock()
-        j = i + delta
-        if 0 <= j < len(dock):
-            dock[i], dock[j] = dock[j], dock[i]
-            self.cfg.save()
-            self._render_dock()
-            self.lb_dock.selection_set(j)
-
     def _reload_home_ui(self):
         lc = self.lc
         self._home_loading = True
@@ -235,7 +172,6 @@ class MediaTabsMixin:
         self.v_recents.set(lc["recents"])
         self._home_loading = False
         self._refresh_weather_label()
-        self._render_dock()
         self._reload_media_ui()
 
     # ------------------------------------------------------------------ ARTE
@@ -362,21 +298,22 @@ class MediaTabsMixin:
             n = 12
         if not messagebox.askyesno(
             "Descargar arte público",
-            f"Se descargarán hasta {n} obras de dominio público desde artic.edu (Art Institute of Chicago). ¿Continuar?",
+            f"Se descargarán hasta {n} obras de dominio público desde artic.edu (Art Institute of Chicago o Metropolitan Museum). ¿Continuar?",
         ):
             return
 
         def work():
-            return art.download_public_art(
+            return art.download_art(
                 self.base, query, n, progress=lambda i, total: self.q.put(("status", f"Descargando arte… {i}/{total}"))
             )
 
         def done(res, exc):
             if exc:
                 return self.fail(exc)
+            names, source = res
             self._render_art()
-            self.log(f"Arte público: {len(res)} obra(s) nueva(s)")
-            messagebox.showinfo("Listo", f"{len(res)} obra(s) nueva(s). Pulsa «Enviar fotos y ajustes» para llevarlas a la tele.")
+            self.log(f"Arte público ({source}): {len(names)} obra(s) nueva(s)")
+            messagebox.showinfo("Listo", f"{len(names)} obra(s) nueva(s) ({source}). Pulsa «Enviar fotos y ajustes» para llevarlas a la tele.")
 
         self.run_bg(work, done, "Descargando arte…")
 
