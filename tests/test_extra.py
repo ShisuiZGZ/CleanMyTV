@@ -171,6 +171,9 @@ class LauncherFake(FakeDevice):
         if cmd.startswith("cmd package set-home-activity"):
             self.calls.append(cmd)
             return ShellResult(0, "")
+        if cmd.startswith("am start -n"):
+            self.calls.append(cmd)
+            return ShellResult(0, "Starting: Intent { cmp=app.tvcleaner.home/.MainActivity }")
         if cmd.startswith("content call"):
             self.calls.append(cmd)
             self.config_calls.append(cmd)
@@ -204,6 +207,14 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaises(AdbError):
             launcher.set_as_home(dev, self.cfg)
         self.assertEqual(dev.home, "com.google.android.apps.tv.launcherx")
+
+    def test_open_launcher(self):
+        dev = LauncherFake()
+        launcher.open_launcher(dev)
+        self.assertIn("am start -n app.tvcleaner.home/.MainActivity", dev.calls)
+        dev.installed = False
+        with self.assertRaises(AdbError):
+            launcher.open_launcher(dev)
 
     def test_not_installed(self):
         dev = LauncherFake()

@@ -479,7 +479,10 @@ class ExtraTabsMixin:
         ttk.Button(row1, text="Instalar launcher…", command=self.on_lc_install).pack(side="left")
         ttk.Button(row1, text="Usar como inicio", command=self.on_lc_set_home).pack(side="left", padx=4)
         ttk.Button(row1, text="Volver al original", command=self.on_lc_restore_home).pack(side="left")
-        ttk.Button(st, text="Actualizar estado", command=self.lc_refresh_status).pack(anchor="w", pady=(6, 0))
+        row2 = ttk.Frame(st)
+        row2.pack(fill="x", pady=(6, 0))
+        ttk.Button(row2, text="Abrir en la tele (probar)", command=self.on_lc_open).pack(side="left")
+        ttk.Button(row2, text="Actualizar estado", command=self.lc_refresh_status).pack(side="left", padx=4)
 
         # --- apariencia
         ap = ttk.LabelFrame(left, text="Apariencia", padding=8)
@@ -882,6 +885,17 @@ class ExtraTabsMixin:
             self.lc_refresh_status()
 
         self.run_bg(lambda: launcher.restore_home(self.device, self.cfg), done, "Restaurando inicio…")
+
+    def on_lc_open(self):
+        if not self._need_device():
+            return
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self.log("Launcher abierto en la tele (para volver: botón Inicio del mando)")
+
+        self.run_bg(lambda: launcher.open_launcher(self.device), done, "Abriendo launcher…")
 
     def on_lc_push(self):
         if not self._need_device():

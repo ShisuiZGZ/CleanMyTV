@@ -31,6 +31,15 @@ def prepare_permissions(dev):
     dev.shell(f"pm grant {LAUNCHER_PACKAGE} android.permission.POST_NOTIFICATIONS")  # puede fallar en Android < 13
 
 
+def open_launcher(dev):
+    """Abre TV Cleaner Home en la pantalla de la tele (sin cambiar la pantalla de inicio)."""
+    if not is_installed(dev):
+        raise AdbError("El launcher no está instalado en la tele.")
+    res = dev.shell(f"am start -n {MAIN_ACTIVITY}")
+    if "error" in res.out.lower() or "exception" in res.out.lower():
+        raise AdbError(f"No se pudo abrir el launcher: {res.out}")
+
+
 def get_home_holder(dev):
     """Paquete que hace de pantalla de inicio ahora mismo ('' si no se sabe)."""
     out = dev.shell(f"cmd role get-role-holders --user 0 {HOME_ROLE}").out.strip()
