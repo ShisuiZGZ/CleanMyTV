@@ -12,8 +12,8 @@ android {
         applicationId = "app.tvcleaner.home"
         minSdk = 28
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.3.4"
+        versionCode = 8
+        versionName = "0.3.5"
     }
 
     // Clave de firma pública y compartida: así cada compilación se puede instalar encima de la anterior.

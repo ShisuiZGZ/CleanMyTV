@@ -37,4 +37,10 @@ def check_tv_network(dev):
             lines.append(f"✘ {label}: la tele no sabe resolver el nombre (problema de DNS o de red)")
         else:
             lines.append(f"✘ {label}: sin respuesta")
+    ver = dev.shell("dumpsys package app.tvcleaner.home | grep versionName").out.strip()
+    if "versionName=" in ver:
+        v = ver.split("versionName=")[1].split()[0]
+        lines.append(f"\nLauncher instalado en la tele: versión {v}")
+    else:
+        lines.append("\nLauncher instalado en la tele: no encontrado")
     return "\n".join(lines)
