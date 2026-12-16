@@ -3,6 +3,7 @@ package app.tvcleaner.home
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -147,20 +148,14 @@ private fun HomeContent(
     val favorites = remember(apps, config) {
         config.rows.firstOrNull { it.type == "apps" }?.apps?.mapNotNull { byPkg[it] }.orEmpty()
     }
-    val recent by produceState(initialValue = emptyList<AppEntry>(), apps, refreshTick, config.recents) {
-        value = if (!config.recents) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.IO) {
-                Recents.recentPackages(ctx).mapNotNull { byPkg[it] }.filter { it.pkg !in config.hidden }.take(8)
-            }
-        }
+    val dockApps = remember(apps, config) {
+        config.dock.mapNotNull { byPkg[it] }
+            .ifEmpty { favorites.take(7) }
+            .ifEmpty { visible.take(7) }
     }
-    val suggestions = favorites.ifEmpty { recent.ifEmpty { visible } }.take(10)
-    val suggestionsTitle = if (favorites.isNotEmpty()) "Tus favoritas" else if (recent.isNotEmpty()) "Usadas recientemente" else "Tus apps"
 
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(suggestions.isEmpty()) {
+    LaunchedEffect(dockApps.isEmpty()) {
         try {
             firstFocus.requestFocus()
         } catch (e: Exception) {
@@ -186,6 +181,12 @@ private fun HomeContent(
                 BasicText(
                     weatherText,
                     style = TextStyle(color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium),
+                )
+            }
+            if (weatherText != null && w == null && Weather.lastError.isNotEmpty()) {
+                BasicText(
+                    "Sin datos del tiempo (${Weather.lastError})",
+                    style = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp),
                 )
             }
             if (config.showDate) {
@@ -215,80 +216,87 @@ private fun HomeContent(
         // Arriba a la derecha: widget de cristal con el último mensaje
         MessageCard(MessageStore.last, now, accent, Modifier.align(Alignment.TopEnd).padding(end = 30.dp, top = 28.dp))
 
-        // Abajo: una sola fila limpia: Noche de cine, tus favoritas y, al final, «Ver todas»
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 44.dp)) {
-            BasicText(
-                suggestionsTitle,
-                modifier = Modifier.padding(start = 36.dp, bottom = 2.dp),
-                style = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 36.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+        // Abajo: solo el dock de cristal (favoritas + Noche de cine + Ver todas + Ajustes)
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp).fillMaxWidth().height(100.dp), contentAlignment = Alignment.BottomCenter) {
+            val pill = RoundedCornerShape(50)
+            Row(
+                Modifier
+                    .clip(pill)
+                    .background(Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x1FFFFFFF))), pill)
+                    .border(1.dp, Color(0x40FFFFFF), pill)
+                    .padding(horizontal = 20.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                item(key = "movie_night") {
-                    GlassCard("🎬", "Noche de cine", "¿Qué vemos hoy?", accent, shape, null, Modifier.focusRequester(firstFocus), onMovies)
+                dockApps.forEachIndexed { i, app ->
+                    DockItem(
+                        label = app.label,
+                        onClick = { onLaunch(app) },
+                        modifier = if (i == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    ) {
+                        val icon = remember(app.pkg) { iconOf(ctx, app) }
+                        if (icon != null) {
+                            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(42.dp))
+                        } else {
+                            BasicText(app.label.take(1).uppercase(), style = TextStyle(color = Color.White, fontSize = 24.sp))
+                        }
+                    }
                 }
-                items(suggestions, key = { it.pkg }) { app ->
-                    val icon = remember(app.pkg) { iconOf(ctx, app) }
-                    GlassCard(null, app.label, "Abrir", accent, shape, icon, Modifier) { onLaunch(app) }
-                }
-                item(key = "all_apps") {
-                    GlassCard("⋯", "Ver todas", "Todas las apps", accent, shape, null, Modifier, onAllApps)
-                }
+                DockItem(label = "Noche de cine", onClick = onMovies) { DockGlyph("🎬") }
+                DockItem(label = "Todas las apps", onClick = onAllApps) { DockGlyph("⋯") }
+                DockItem(label = "Ajustes", onClick = { onQuick("settings") }) { DockGlyph("⚙") }
             }
         }
     }
 }
 
-/** Tarjeta de cristal horizontal: icono a la izquierda, nombre y subtítulo a la derecha. */
 @Composable
-private fun GlassCard(
-    emoji: String?,
-    title: String,
-    subtitle: String,
-    accent: Color,
-    shape: Shape,
-    icon: ImageBitmap?,
-    modifier: Modifier,
+private fun DockGlyph(text: String) {
+    BasicText(text, style = TextStyle(color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold))
+}
+
+/** Icono del dock: al enfocarlo crece, se vuelve cristal claro y muestra su nombre encima (sin colores fuertes). */
+@Composable
+private fun DockItem(
+    label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "cardScale")
-    Row(
-        modifier
-            .width(220.dp)
-            .height(70.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .onFocusChanged { focused = it.isFocused }
-            .glass(shape, if (focused) accent.copy(alpha = 0.55f) else Color(0x40FFFFFF))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-            if (icon != null) {
-                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
-            } else {
-                BasicText(emoji ?: title.take(1), style = TextStyle(fontSize = 28.sp, color = Color.White))
+    val scale by animateFloatAsState(if (focused) 1.28f else 1f, label = "dockScale")
+    val glowAlpha by animateFloatAsState(if (focused) 1f else 0f, label = "dockGlow")
+    val tile = RoundedCornerShape(15.dp)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(20.dp).width(100.dp), contentAlignment = Alignment.Center) {
+            if (focused) {
+                BasicText(
+                    label,
+                    style = TextStyle(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Column(Modifier.padding(start = 10.dp)) {
-            BasicText(
-                title,
-                style = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            BasicText(
-                subtitle,
-                style = TextStyle(color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp),
-                maxLines = 1,
-            )
-        }
+        Box(
+            modifier
+                .size(54.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .clip(tile)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.10f + 0.28f * glowAlpha), Color.White.copy(alpha = 0.04f + 0.08f * glowAlpha)),
+                    ),
+                    tile,
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.10f + 0.40f * glowAlpha), tile)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { content() }
     }
 }
 

@@ -60,7 +60,7 @@ class MediaTabsMixin:
         self.v_wp_dim = tk.IntVar(value=wp["dim"])
         ttk.Label(bg, text="Oscurecer la foto (%):").grid(row=3, column=0, sticky="w", pady=(6, 0))
         ttk.Scale(bg, from_=0, to=80, variable=self.v_wp_dim, command=lambda _v: self._home_changed(), length=170).grid(row=3, column=1, columnspan=2, sticky="w", padx=6, pady=(6, 0))
-        ttk.Label(bg, text="Más oscuro = se lee mejor el reloj y las tarjetas.", style="Muted.TLabel").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        ttk.Label(bg, text="Más oscuro = se lee mejor el reloj.", style="Muted.TLabel").grid(row=4, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         # --- tiempo
         wf = ttk.LabelFrame(left, text="Tiempo junto al reloj", padding=10)
@@ -76,6 +76,7 @@ class MediaTabsMixin:
         self.lbl_we.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
         ttk.Radiobutton(wf, text="°C", value="c", variable=self.v_we_unit).grid(row=3, column=0, sticky="w")
         ttk.Radiobutton(wf, text="°F", value="f", variable=self.v_we_unit).grid(row=3, column=1, sticky="w")
+        ttk.Button(wf, text="Probar internet de la tele", command=self.on_check_net).grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self._refresh_weather_label()
 
         # --- otros
@@ -93,7 +94,7 @@ class MediaTabsMixin:
         df.pack(fill="x")
         ttk.Label(
             df,
-            text=("El inicio muestra una sola fila limpia: «Noche de cine», tus apps favoritas y, al final, «Ver todas».\n\n"
+            text=("El inicio muestra solo el dock de cristal: tus apps favoritas, «Noche de cine», «Todas las apps» y «Ajustes».\n\n"
                   "Las favoritas se eligen en la pestaña Launcher, en la fila «Favoritas» (añade, quita y ordena las apps)."),
             justify="left", wraplength=520,
         ).pack(anchor="w")
@@ -142,6 +143,18 @@ class MediaTabsMixin:
                 self._refresh_weather_label()
             except Exception as exc:  # noqa: BLE001
                 self.log(f"No pude localizar la ciudad del tiempo: {exc}")
+
+    def on_check_net(self):
+        if not self._need_device():
+            return
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self.log("Prueba de red de la tele:\n" + res)
+            messagebox.showinfo("Internet de la tele", res)
+
+        self.run_bg(lambda: weather.check_tv_network(self.device), done, "Probando la red de la tele…")
 
     def on_find_city(self):
         city = self.v_we_city.get().strip()

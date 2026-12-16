@@ -23,3 +23,18 @@ def geocode(city, fetch=fetch_json):
         raise NetError("Respuesta de ubicación no válida.") from exc
     name = str(r.get("name") or city)[:60]
     return {"city": name, "lat": round(lat, 4), "lon": round(lon, 4)}
+
+
+def check_tv_network(dev):
+    """Comprueba desde la tele si hay internet y si resuelve los servidores del tiempo. Devuelve texto legible."""
+    lines = []
+    for host, label in (("8.8.8.8", "Internet (IP directa)"), ("api.open-meteo.com", "Open-Meteo"), ("api.met.no", "MET Norway")):
+        res = dev.shell(f"ping -c 1 -W 3 {host}")
+        out = res.out.lower()
+        if res.rc == 0 and "1 received" in out.replace(" packets", ""):
+            lines.append(f"✔ {label}: responde")
+        elif "unknown host" in out or "bad address" in out:
+            lines.append(f"✘ {label}: la tele no sabe resolver el nombre (problema de DNS o de red)")
+        else:
+            lines.append(f"✘ {label}: sin respuesta")
+    return "\n".join(lines)

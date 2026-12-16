@@ -18,7 +18,7 @@ Programa para Windows, con interfaz gráfica, para limpiar tu Android TV (Sony B
 
 **TV Cleaner Home (launcher de la tele)**
 Pantalla de inicio propia, sin anuncios ni recomendaciones:
-- **Inicio estilo galería:** fondo de fotos que rota, reloj gigante translúcido, tiempo y fecha, tarjeta de cristal con el último mensaje, fila de «Usadas recientemente» y una fila limpia de cristal: Noche de cine, tus favoritas y «Ver todas».
+- **Inicio estilo galería:** fondo de fotos que rota, reloj gigante translúcido, tiempo y fecha, tarjeta de cristal con el último mensaje y un único dock de cristal (degradado suave al enfocar): tus favoritas, Noche de cine, Todas las apps y Ajustes.
 - **Todas las apps:** las filas de siempre (7 temas, color de acento, forma de las apps, orden a tu gusto).
 - **Mensajes:** tarjeta de cristal que entra por la derecha encima de cualquier app, con el nombre de quien escribe y una barra de cuenta atrás.
 - **Reposo / salvapantallas:** fotos de arte con fundido y zoom lento, hora y título de la obra.

@@ -47,6 +47,19 @@ class WeatherTests(unittest.TestCase):
             weather.geocode("  ")
 
 
+class NetCheckTests(unittest.TestCase):
+    def test_reports_dns_problem(self):
+        class Dev:
+            def shell(self, cmd, timeout=30):
+                if "8.8.8.8" in cmd:
+                    return ShellResult(0, "1 packets transmitted, 1 received, 0% packet loss")
+                return ShellResult(1, "ping: unknown host api.met.no")
+
+        text = weather.check_tv_network(Dev())
+        self.assertIn("✔ Internet", text)
+        self.assertIn("no sabe resolver", text)
+
+
 class ArtTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
