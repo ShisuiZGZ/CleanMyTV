@@ -1,6 +1,7 @@
 package app.tvcleaner.home
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +39,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -394,16 +398,19 @@ private fun MusicCard(track: Track, modifier: Modifier) {
                 )
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MusicButton("⏮") { NowPlaying.previous() }
-                MusicButton(if (track.playing) "⏸" else "▶") { NowPlaying.playPause() }
-                MusicButton("⏭") { NowPlaying.next() }
+                MusicButton(MusicIcon.PREV) { NowPlaying.previous() }
+                MusicButton(if (track.playing) MusicIcon.PAUSE else MusicIcon.PLAY) { NowPlaying.playPause() }
+                MusicButton(MusicIcon.NEXT) { NowPlaying.next() }
             }
         }
     }
 }
 
+private enum class MusicIcon { PREV, PLAY, PAUSE, NEXT }
+
+/** Botón de música con el icono dibujado (los emoji ⏸ ⏮ salen con fondo de color en algunas teles). */
 @Composable
-private fun MusicButton(glyph: String, onClick: () -> Unit) {
+private fun MusicButton(icon: MusicIcon, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     Box(
@@ -416,6 +423,40 @@ private fun MusicButton(glyph: String, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(glyph, style = TextStyle(color = Color.White, fontSize = 13.sp))
+        Canvas(Modifier.size(14.dp)) {
+            val w = size.width
+            val h = size.height
+            val c = Color.White
+            fun tri(x0: Float, x1: Float, tip: Float) {
+                val path = Path().apply {
+                    moveTo(x0, 0f)
+                    lineTo(tip, h / 2f)
+                    lineTo(x0, h)
+                    close()
+                }
+                drawPath(path, c)
+            }
+            when (icon) {
+                MusicIcon.PLAY -> tri(w * 0.15f, w, w * 0.95f)
+                MusicIcon.PAUSE -> {
+                    drawRect(c, topLeft = Offset(w * 0.12f, 0f), size = Size(w * 0.28f, h))
+                    drawRect(c, topLeft = Offset(w * 0.60f, 0f), size = Size(w * 0.28f, h))
+                }
+                MusicIcon.NEXT -> {
+                    tri(0f, w, w * 0.78f)
+                    drawRect(c, topLeft = Offset(w * 0.82f, 0f), size = Size(w * 0.18f, h))
+                }
+                MusicIcon.PREV -> {
+                    val path = Path().apply {
+                        moveTo(w, 0f)
+                        lineTo(w * 0.22f, h / 2f)
+                        lineTo(w, h)
+                        close()
+                    }
+                    drawPath(path, c)
+                    drawRect(c, topLeft = Offset(0f, 0f), size = Size(w * 0.18f, h))
+                }
+            }
+        }
     }
 }

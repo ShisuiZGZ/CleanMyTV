@@ -102,7 +102,7 @@ class MediaTabsMixin:
         ttk.Button(df, text="Ir a Launcher", command=lambda: self.nb.select(self.tab_launcher)).pack(anchor="w", pady=(10, 0))
 
         # --- música
-        mf = ttk.LabelFrame(right, text="Música (Spotify y otros)", padding=10)
+        mf = ttk.LabelFrame(right, text="Música (solo Spotify)", padding=10)
         mf.pack(fill="x", pady=(10, 0))
         mu = lc["music"]
         self._music_labels = {"off": "No mostrar nada", "home": "Solo en el inicio", "auto": "Aviso al cambiar de canción (sobre cualquier app)", "always": "Barra fija mientras suena (sobre cualquier app)"}

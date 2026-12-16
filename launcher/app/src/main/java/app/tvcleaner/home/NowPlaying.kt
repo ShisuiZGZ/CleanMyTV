@@ -7,6 +7,8 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +42,18 @@ object NowPlaying {
     private var component: ComponentName? = null
     private var lastKey = ""
     private var lastPlaying = false
+    private var expired = false
+    private var scheduled = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val expireTask = Runnable {
+        scheduled = false
+        expired = true
+        track = null
+        NowPlayingOverlay.hide()
+    }
+
+    /** Minutos en pausa antes de quitar la tarjeta. */
+    private const val PAUSE_LIMIT_MS = 3 * 60_000L
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> pick(list) }
 
@@ -74,6 +88,7 @@ object NowPlaying {
         } catch (e: Exception) {
             // ya estaba quitado
         }
+        handler.removeCallbacks(expireTask)
         detach()
         track = null
         NowPlayingOverlay.hide()
@@ -91,10 +106,7 @@ object NowPlaying {
     private fun pick(list: List<MediaController>?) {
         val sessions = list ?: emptyList()
         fun isPlaying(c: MediaController) = c.playbackState?.state == PlaybackState.STATE_PLAYING
-        val chosen = sessions.firstOrNull { it.packageName.contains("spotify") && isPlaying(it) }
-            ?: sessions.firstOrNull { isPlaying(it) }
-            ?: sessions.firstOrNull { it.packageName.contains("spotify") }
-            ?: sessions.firstOrNull()
+        val chosen = sessions.firstOrNull { it.packageName.contains("spotify") }
         if (chosen?.sessionToken == controller?.sessionToken && chosen != null) {
             refresh()
             return
@@ -124,6 +136,18 @@ object NowPlaying {
             ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        if (playing) {
+            handler.removeCallbacks(expireTask)
+            scheduled = false
+            expired = false
+        } else {
+            if (expired) return // ya pasaron 3 min en pausa: sigue oculta hasta que vuelva a sonar
+            if (lastPlaying || !scheduled) {
+                handler.removeCallbacks(expireTask)
+                handler.postDelayed(expireTask, PAUSE_LIMIT_MS)
+                scheduled = true
+            }
+        }
         val t = Track(title.take(80), artist.take(80), art, playing, c.packageName)
         track = t
         val key = "$title|$artist"
