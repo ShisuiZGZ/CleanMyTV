@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+# Datos locales del usuario (IP de tu tele, historial, registro)
+config.json
+config.json.bad
+config.json.tmp
+tvcleaner.log
+# ADB descargado por el programa
+platform-tools/
+.vscode/
