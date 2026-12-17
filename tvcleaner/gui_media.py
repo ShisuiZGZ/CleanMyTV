@@ -118,6 +118,13 @@ class MediaTabsMixin:
         for var in (self.v_mu_mode, self.v_mu_secs):
             var.trace_add("write", self._home_changed)
 
+        # --- si la tele se bloquea
+        sf = ttk.LabelFrame(right, text="Si la tele se bloquea al encenderla", padding=10)
+        sf.pack(fill="x", pady=(10, 0))
+        ttk.Button(sf, text="Modo seguro (apagar lo de segundo plano)", command=self.on_safe_mode).pack(anchor="w")
+        ttk.Button(sf, text="Guardar informe de la tele", command=self.on_collect_log).pack(anchor="w", pady=(6, 0))
+        ttk.Label(sf, text="El informe se guarda en la carpeta «informes». Pásamelo para ver qué falla.", style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
+
         act = ttk.Frame(right)
         act.pack(fill="x", pady=(10, 0))
         ttk.Button(act, text="Enviar a la tele", style="Accent.TButton" if theme.DARK else "TButton", command=self.on_lc_push).pack(side="left")
@@ -198,6 +205,50 @@ class MediaTabsMixin:
                                 "Si no aparece, reinicia la tele una vez.")
 
         self.run_bg(lambda: launcher.allow_music(self.device), done, "Dando permiso…")
+
+    def on_safe_mode(self):
+        if not self._need_device():
+            return
+        if not messagebox.askyesno("Modo seguro", "Se apagan: el salvapantallas de arte, el lector de música y la página de mensajes de la tele.\nEl inicio sigue funcionando. ¿Seguir?"):
+            return
+
+        def work():
+            safe = launcher.safe_mode(self.device, launcher_config.validate_config(self.lc))
+            launcher.push_config(self.device, safe)
+            return safe
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self.lc.clear()
+            self.lc.update(res)
+            self.cfg.data["launcher"] = res
+            self.cfg.save()
+            self._reload_home_ui()
+            self._refresh_tvweb()
+            messagebox.showinfo("Modo seguro", "Hecho. Apaga y enciende la tele unas veces para ver si ya no se bloquea.")
+
+        self.run_bg(work, done, "Activando modo seguro…")
+
+    def on_collect_log(self):
+        if not self._need_device():
+            return
+        import time as _t
+        folder = self.base / "informes"
+        folder.mkdir(exist_ok=True)
+        dest = folder / f"tele-{_t.strftime('%Y%m%d-%H%M%S')}.txt"
+
+        def done(res, exc):
+            if exc:
+                return self.fail(exc)
+            self.log(f"Informe guardado: {dest}")
+            messagebox.showinfo("Informe", f"Guardado en:\n{dest}\n\nSi la tele se acaba de bloquear y reiniciar, hazlo ahora: es cuando más información tiene.")
+            try:
+                os.startfile(str(folder))  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001
+                pass
+
+        self.run_bg(lambda: launcher.collect_log(self.device, dest), done, "Leyendo el informe de la tele…")
 
     def on_repair_net(self):
         if not self._need_device():

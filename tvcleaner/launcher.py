@@ -130,3 +130,37 @@ def fetch_apps(dev):
 def show_message(dev, title, text, seconds, sender=""):
     ok, out = _call(dev, "show_message", {"title": title, "text": text, "seconds": seconds, "from": sender})
     return ok
+
+
+def safe_mode(dev, config):
+    """Apaga lo que corre en segundo plano (salvapantallas de arte, lector de música, página de mensajes).
+    Devuelve la config ya sin esas cosas; el llamador la guarda y la envía."""
+    dev.shell("settings put secure screensaver_enabled 0")
+    dev.shell("settings delete secure screensaver_components")
+    dev.shell(f"cmd notification disallow_listener {LAUNCHER_PACKAGE}/{LAUNCHER_PACKAGE}.MediaListener")
+    dev.shell(f"am force-stop {LAUNCHER_PACKAGE}")
+    safe = dict(config)
+    safe["messages"] = dict(config.get("messages", {}), enabled=False)
+    safe["music"] = dict(config.get("music", {}), mode="off")
+    return validate_config(safe)
+
+
+def collect_log(dev, dest):
+    """Guarda en un archivo lo que sirve para saber por qué se bloquea la tele (errores, memoria, reinicios)."""
+    parts = []
+    for title, cmd, tmo in (
+        ("VERSION", f"dumpsys package {LAUNCHER_PACKAGE} | grep -E 'versionName|versionCode'", 20),
+        ("MEMORIA", "cat /proc/meminfo | head -6", 20),
+        ("CRASH LOG", "logcat -b crash -d -v time -t 400", 40),
+        ("EVENTOS (ANR, memoria, arranques)", "logcat -b events -d -v time -t 1500 | grep -E 'am_anr|am_crash|am_kill|am_proc_died|boot_progress|lowmemory' | tail -150", 60),
+        ("LOGCAT RELEVANTE", "logcat -d -v time -t 6000 | grep -iE 'tvcleaner|FATAL|ANR|lowmemorykiller|lmkd|watchdog|Out ?Of ?Memory|DreamManager|dreams' | tail -250", 90),
+        ("DESDE CUANDO ESTA ENCENDIDA", "uptime; getprop sys.boot.reason; getprop ro.boot.bootreason; getprop persist.sys.boot.reason", 20),
+    ):
+        try:
+            out = dev.shell(cmd, timeout=tmo).out
+        except Exception as exc:  # noqa: BLE001
+            out = f"(no se pudo leer: {exc})"
+        parts.append(f"===== {title} =====\n{out.strip()}\n")
+    text = "\n".join(parts)
+    dest.write_text(text, encoding="utf-8")
+    return text
