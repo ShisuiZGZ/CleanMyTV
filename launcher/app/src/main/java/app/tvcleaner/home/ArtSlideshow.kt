@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /** Foto actual de una lista que rota sola. Devuelve (archivo, imagen). */
@@ -53,11 +55,28 @@ fun rememberRotatingPhoto(files: List<File>, intervalSec: Int): State<Pair<File,
             index = (index + 1) % files.size
         }
     }
+    // Android no libera sola la memoria de las fotos viejas a tiempo (en esta tele llegó a 900 MB):
+    // guardamos la actual y liberamos la anterior cuando el fundido ya terminó.
+    val keeper = remember { arrayOfNulls<android.graphics.Bitmap>(1) }
+    DisposableEffect(keeper) {
+        onDispose {
+            Media.recycleLater(keeper[0], 1500L)
+            keeper[0] = null
+        }
+    }
     return produceState<Pair<File, ImageBitmap>?>(initialValue = null, files, index) {
         val f = files.getOrNull(index)
         if (f != null) {
-            val bmp = withContext(Dispatchers.IO) { Media.decode(f, 1280, 720) }
-            if (bmp != null) value = Pair(f, bmp.asImageBitmap())
+            val bmp = withContext(Dispatchers.IO) { Media.decode(f, 1280, 720, light = true) }
+            if (bmp != null) {
+                if (!isActive) {
+                    bmp.recycle()
+                    return@produceState
+                }
+                Media.recycleLater(keeper[0])
+                keeper[0] = bmp
+                value = Pair(f, bmp.asImageBitmap())
+            }
         } else {
             value = null
         }

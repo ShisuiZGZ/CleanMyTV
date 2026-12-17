@@ -128,6 +128,12 @@ class ArtDream : DreamService() {
         running = false
         zoom?.cancel()
         main.removeCallbacksAndMessages(null)
+        front.setImageDrawable(null)
+        back.setImageDrawable(null)
+        Media.recycleLater(shownNow, 1000L)
+        Media.recycleLater(shownBefore, 1000L)
+        shownNow = null
+        shownBefore = null
         super.onDreamingStopped()
     }
 
@@ -145,14 +151,21 @@ class ArtDream : DreamService() {
         index++
         val interval = ConfigStore.config.art.interval.coerceAtLeast(10) * 1000L
         worker.execute {
-            val bmp: Bitmap? = Media.decode(file, 1280, 720)
+            val bmp: Bitmap? = Media.decode(file, 1280, 720, light = true)
             main.post {
                 if (running && bmp != null) crossfade(bmp, file, interval)
             }
         }
     }
 
+    private var shownNow: Bitmap? = null
+    private var shownBefore: Bitmap? = null
+
     private fun crossfade(bmp: Bitmap, file: File, interval: Long) {
+        // La de hace dos fotos ya no se ve: se libera su memoria.
+        Media.recycleLater(shownBefore, 3000L)
+        shownBefore = shownNow
+        shownNow = bmp
         // La imagen que estaba delante pasa detrás y la nueva aparece encima.
         zoom?.cancel()
         back.setImageDrawable(front.drawable)
