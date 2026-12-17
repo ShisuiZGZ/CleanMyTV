@@ -56,7 +56,7 @@ fun rememberRotatingPhoto(files: List<File>, intervalSec: Int): State<Pair<File,
     return produceState<Pair<File, ImageBitmap>?>(initialValue = null, files, index) {
         val f = files.getOrNull(index)
         if (f != null) {
-            val bmp = withContext(Dispatchers.IO) { Media.decode(f, 1920, 1080) }
+            val bmp = withContext(Dispatchers.IO) { Media.decode(f, 1280, 720) }
             if (bmp != null) value = Pair(f, bmp.asImageBitmap())
         } else {
             value = null

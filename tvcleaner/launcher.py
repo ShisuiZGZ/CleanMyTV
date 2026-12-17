@@ -151,9 +151,11 @@ def collect_log(dev, dest):
     for title, cmd, tmo in (
         ("VERSION", f"dumpsys package {LAUNCHER_PACKAGE} | grep -E 'versionName|versionCode'", 20),
         ("MEMORIA", "cat /proc/meminfo | head -6", 20),
+        ("MEMORIA POR APP (quien más gasta)", "dumpsys meminfo | grep -A25 'Total PSS by process'", 60),
+        ("MEMORIA DEL LAUNCHER", f"dumpsys meminfo {LAUNCHER_PACKAGE} | head -30", 40),
         ("CRASH LOG", "logcat -b crash -d -v time -t 400", 40),
         ("EVENTOS (ANR, memoria, arranques)", "logcat -b events -d -v time -t 1500 | grep -E 'am_anr|am_crash|am_kill|am_proc_died|boot_progress|lowmemory' | tail -150", 60),
-        ("LOGCAT RELEVANTE", "logcat -d -v time -t 6000 | grep -iE 'tvcleaner|FATAL|ANR|lowmemorykiller|lmkd|watchdog|Out ?Of ?Memory|DreamManager|dreams' | tail -250", 90),
+        ("LOGCAT RELEVANTE", "logcat -d -v time -t 8000 | grep -iE 'tvcleaner|FATAL|ANR|lmkd|watchdog|Out ?Of ?Memory|DreamManager|dreams|E/lowmemorykiller.*Kill' | tail -120", 90),
         ("DESDE CUANDO ESTA ENCENDIDA", "uptime; getprop sys.boot.reason; getprop ro.boot.bootreason; getprop persist.sys.boot.reason", 20),
     ):
         try:

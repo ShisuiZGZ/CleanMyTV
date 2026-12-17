@@ -145,7 +145,7 @@ class ArtDream : DreamService() {
         index++
         val interval = ConfigStore.config.art.interval.coerceAtLeast(10) * 1000L
         worker.execute {
-            val bmp: Bitmap? = Media.decode(file, 1920, 1080)
+            val bmp: Bitmap? = Media.decode(file, 1280, 720)
             main.post {
                 if (running && bmp != null) crossfade(bmp, file, interval)
             }
